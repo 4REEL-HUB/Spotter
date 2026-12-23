@@ -6,7 +6,7 @@ import { actions, esc, icon, fmtClock, markPoint } from "./ui.js";
 import { today, templateView, settingsLink } from "./views/today.js";
 import { workoutView } from "./views/workout-view.js";
 import { historyView, sessionView, summaryView } from "./views/log.js";
-import { libraryView, exerciseView, exerciseOrigin } from "./views/library-view.js";
+import { libraryView, exerciseView } from "./views/library-view.js";
 import { musclesView } from "./views/muscles.js";
 import { progressView, bodyView, trackedView } from "./views/progress.js";
 import { settingsView, applyAppearance } from "./views/settings.js";
@@ -20,10 +20,12 @@ const root = document.getElementById("app");
 const TABS = [["today", "#today", "Today"], ["log", "#history", "History"], ["progress", "#progress", "Progress"],
   ["muscles", "#muscles", "Muscles"], ["library", "#library", "Library"]];
 
+// Where each page was left on the way here, so that Back returns to that page at the same height.
+const trail = [];
+
 // Routes are plain names such as #history, or a name and an id such as #session-<id>.
 function route() {
   const [, page, id] = location.hash.match(/^#([a-z]+)(?:-(.+))?$/) ?? [];
-  if (page !== "exercise") exerciseOrigin.back = null;
   switch (page) {
     case "workout": return workoutView();
     case "history": return historyView();
@@ -43,6 +45,7 @@ function route() {
 
 export function render() {
   const view = route();
+  if (view.tab) trail.length = 0;
   const workout = location.hash === "#workout";
   const minimized = Boolean(state.active) && !workout;
   const nav = workout ? "" : `<nav class="tabs">${TABS.map(([tab, href, label]) =>
@@ -52,7 +55,7 @@ export function render() {
   root.innerHTML = `
     <header class="top ${workout ? "swipe-down" : ""}">
       ${workout ? `<div class="grabber" aria-hidden="true"></div>` : ""}
-      ${view.back ? `<a class="back" href="${view.back}">‹ Back</a>` : ""}
+      ${view.back ? `<a class="back" href="${esc(trail.at(-1)?.hash ?? view.back)}">‹ Back</a>` : ""}
       <h1 class="ellipsis">${esc(view.title)}</h1>${view.right ?? (view.tab ? settingsLink() : "")}
     </header>
     <main class="${view.mainClass ?? ""}">${view.body}</main>
@@ -94,18 +97,26 @@ document.addEventListener("pointerdown", (event) => {
   });
 });
 
-// A swipe down on the header of a workout minimizes it, and a swipe up on the mini bar brings it
-// back. Both have touch-action: none in the stylesheet, so the swipe does not scroll the page.
+// A swipe down on the header of a workout minimizes it, a swipe up on the mini bar brings it back,
+// and a swipe down on the head of a sheet closes the sheet. All three have touch-action: none in the
+// stylesheet, so the swipe does not scroll the page.
 let pull = null;
 document.addEventListener("pointerdown", (event) => {
-  const zone = event.target.closest("header.swipe-down, .mini");
-  pull = zone && { down: zone.matches("header"), x: event.clientX, y: event.clientY };
+  const zone = event.target.closest("header.swipe-down, .mini, .sheet-head");
+  pull = zone && { zone, x: event.clientX, y: event.clientY };
 });
 document.addEventListener("pointerup", (event) => {
   if (!pull) return;
-  const dx = Math.abs(event.clientX - pull.x), dy = event.clientY - pull.y;
-  if (dx < 60 && (pull.down ? dy > 50 : dy < -30)) location.hash = pull.down ? "#today" : "#workout";
+  const { zone, x, y } = pull;
+  const dy = event.clientY - y;
   pull = null;
+  if (Math.abs(event.clientX - x) >= 60) return;
+  if (zone.matches(".mini")) {
+    if (dy < -30) location.hash = "#workout";
+  } else if (dy > 50) {
+    if (zone.matches("header")) location.hash = "#today";
+    else zone.closest(".sheet-bg").click();
+  }
 });
 
 document.addEventListener("click", (event) => {
@@ -120,6 +131,11 @@ document.addEventListener("click", (event) => {
     return event.preventDefault();
   }
   closeSwipes();
+  // A tap on the tab that is already open scrolls its page to the top.
+  if (event.target.closest("nav.tabs a.on")) {
+    event.preventDefault();
+    return window.scrollTo({ top: 0, behavior: "smooth" });
+  }
   const tip = event.target.closest("[data-tip], svg.chart [data-v]");
   if (tip) return markPoint(tip);
   const el = event.target.closest("[data-action]");
@@ -139,20 +155,36 @@ document.addEventListener("input", (event) => {
 // finish placing the cursor first.
 document.addEventListener("focusin", (event) => {
   const el = event.target;
-  if (el.matches?.('input[inputmode="decimal"]')) setTimeout(() => el.setSelectionRange(0, el.value.length), 0);
+  if (el.matches?.("input[inputmode]")) setTimeout(() => el.setSelectionRange(0, el.value.length), 0);
 });
+// The keyboard closes on its Enter key and when the user scrolls through search results.
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && event.target.matches("input")) event.target.blur();
+});
+document.addEventListener("touchmove", (event) => {
+  const field = document.activeElement;
+  if (field?.matches(".search-box .search") && event.target.closest?.("#sheet-list, #lib-list")) field.blur();
+}, { passive: true });
 // While a dialog, sheet or dropdown is open, its backdrop does not scroll the page behind it.
 document.addEventListener("touchmove", (event) => {
   if (event.target.matches?.(".sheet-bg, .dropdown-bg")) event.preventDefault();
 }, { passive: false });
-// Data from another device arrived; redraw unless the user is typing, dragging or in a workout.
+// Data from another device arrived; redraw unless the user is typing, dragging, choosing from a sheet
+// or in a workout.
 window.addEventListener("spotter-synced", () => {
   applyAppearance();
-  if (location.hash !== "#workout" && !document.activeElement?.matches("input, textarea") && !document.querySelector(".reordering")) render();
+  if (location.hash !== "#workout" && !document.activeElement?.matches("input, textarea") && !document.querySelector(".reordering, .sheet-bg")) render();
 });
-window.addEventListener("hashchange", () => {
-  window.scrollTo(0, 0);
+history.scrollRestoration = "manual";
+window.addEventListener("hashchange", (event) => {
+  // Leaving a page cancels the sheet, dialog or dropdown that is open on it.
+  document.querySelectorAll(".sheet-bg, .dropdown-bg").forEach((bg) => bg.click());
+  const from = new URL(event.oldURL).hash || "#today", to = location.hash || "#today";
+  const back = trail.at(-1)?.hash === to ? trail.pop() : null;
+  if (!back) trail.push({ hash: from, y: scrollY });
   render();
+  // In a frame of its own, after the one in which a closing sheet restores the scroll position.
+  requestAnimationFrame(() => window.scrollTo(0, back?.y ?? 0));
 });
 
 // --- Swipe to delete: a row with data-swipe slides left to reveal its delete button ----------

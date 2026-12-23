@@ -5,7 +5,7 @@ import { state, exercise, bodyweight, saveSessions, deleteSession } from "../sta
 import { working, volumeOf, bestSet, setCount, setE1rm, sessionBest } from "../history.js";
 import { actions, ask, choose, esc, fmtDate, fmtKg, plural, ordinal, toast, RECORD_LABEL } from "../ui.js";
 import { SET_TYPES, SET_TYPE_LABEL } from "../program.js";
-import { openSheet, closeSheet } from "./sheet.js";
+import { openSheet, openSwap, closeSheet } from "./sheet.js";
 import { starMark } from "./star.js";
 
 const PAGE = 30;
@@ -146,12 +146,15 @@ function editCard(e, i) {
   return `<section class="ex-card"><div class="ex-head"><div class="name">${starMark(e.ex)}${esc(exercise(e.ex)?.name ?? e.ex)}</div></div>
     ${rows}
     <div class="ex-foot"><button class="btn small" data-action="s-add-set" data-e="${i}">+ Set</button><span class="grow"></span>
+      <button class="btn small" data-action="s-swap" data-e="${i}">Swap</button>
       <button class="btn small" data-action="s-del-ex" data-e="${i}">Remove</button></div></section>`;
 }
 
+const editedSession = () => state.sessions.find((x) => x.id === state.ui.editing);
+
 /** Apply a change to the open session and save it, marking it as edited for sync. */
 async function edit(change) {
-  const s = structuredClone(state.sessions.find((x) => x.id === state.ui.editing));
+  const s = structuredClone(editedSession());
   change(s);
   s.exercises = s.exercises.filter((e) => e.sets.length);
   s.editedAt = Date.now();
@@ -175,7 +178,7 @@ actions["s-set"] = ({ e, s: i, f }, el) => edit((s) => {
 });
 // A tap on the set number opens a picker of the set types.
 actions["s-type"] = async ({ e, s: i }) => {
-  const entry = state.sessions.find((x) => x.id === state.ui.editing).exercises[+e];
+  const entry = editedSession().exercises[+e];
   const current = entry.sets[+i].warmup ? "warmup" : entry.sets[+i].type ?? "work";
   const pick = await choose("Set type", SET_TYPES.map((t) => ({ key: t || "work", label: SET_TYPE_LABEL[t || "work"], on: (t || "work") === current })));
   if (!pick || pick === current) return "keep";
@@ -196,8 +199,13 @@ actions["s-add-set"] = ({ e }) => edit((s) => {
 actions["s-del-ex"] = async ({ e }) => {
   if (await ask("Remove this exercise and its sets from the workout?", { ok: "Remove", danger: true })) return edit((s) => { s.exercises.splice(+e, 1); });
 };
+// Replaces the exercise and keeps its logged sets.
+actions["s-swap"] = ({ e }) => {
+  const { exercises } = editedSession();
+  openSwap(exercises[+e].ex, exercises.map((x) => x.ex), (id) => edit((s) => { s.exercises[+e].ex = id; }));
+};
 actions["s-add-ex"] = () => openSheet({
-  title: "Add exercise", first: [], exclude: [],
+  title: "Add exercise", exclude: [],
   pick: async (id) => {
     await edit((s) => { s.exercises.push({ ex: id, sets: [{ kg: 0, reps: 8 }] }); });
     closeSheet();

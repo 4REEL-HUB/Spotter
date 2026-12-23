@@ -1,16 +1,28 @@
-// A bottom sheet for picking an exercise, used for swaps and for adding exercises.
+// A sheet for picking an exercise, used for swaps and for adding exercises. It fills the screen from
+// the top, so that the search field and its first results stay above the keyboard.
 
-import { state, exercise } from "../state.js";
-import { actions, esc, ago, cap } from "../ui.js";
+import { state, pattern } from "../state.js";
+import { actions, esc, ago, cap, searchField } from "../ui.js";
 import { starMark } from "./star.js";
 
 let current = null;
 
-/** opts: {title, first: ids listed on top, firstTitle, patternId, pattern (label), exclude: ids, pick(id)} */
+/** opts: {title, movement: whose exercises are listed first, exclude: ids, pick(id)} */
 export function openSheet(opts) {
-  current = { query: "", ...opts };
+  current = { query: "", y: scrollY, ...opts };
+}
+/** Open the sheet to replace exercise `id`; exercises for the same movement are listed first. */
+export function openSwap(id, exclude, pick) {
+  openSheet({
+    title: "Replace exercise", movement: pattern(id), exclude,
+    pick: async (next) => { await pick(next); closeSheet(); },
+  });
 }
 export function closeSheet() {
+  if (!current) return;
+  // iOS scrolls the page behind the sheet when the search field gets the keyboard.
+  const { y } = current;
+  requestAnimationFrame(() => window.scrollTo(0, y));
   current = null;
 }
 
@@ -18,12 +30,14 @@ export function sheetHtml() {
   if (!current) return "";
   return `
     <div class="sheet-bg" data-action="sheet-close" data-self="1">
-      <div class="sheet">
-        <div class="grabber"></div>
-        <div class="row"><h2 class="grow" style="margin:0">${esc(current.title)}</h2>
-          <button class="btn small" data-action="sheet-close">Cancel</button></div>
-        <input class="search" style="margin:12px 0 4px" type="search" placeholder="Search all exercises" data-input="sheet-search">
-        <div id="sheet-list">${listHtml()}</div>
+      <div class="sheet picker">
+        <div class="sheet-head">
+          <div class="grabber"></div>
+          <div class="row"><h2 class="grow" style="margin:0">${esc(current.title)}</h2>
+            <button class="btn small" data-action="sheet-close">Cancel</button></div>
+        </div>
+        ${searchField("sheet-search", "Search all exercises", current.query)}
+        <div class="sheet-scroll"><div id="sheet-list">${listHtml()}</div></div>
       </div>
     </div>`;
 }
@@ -37,12 +51,11 @@ function listHtml() {
   if (q) {
     sections.push(["Results", all.filter((e) => e.name.toLowerCase().includes(q) || e.muscle.includes(q))]);
   } else {
-    if (current.first.length) sections.push([current.firstTitle, current.first.map(exercise)]);
-    if (current.patternId) {
-      sections.push([`Other ${current.pattern.toLowerCase()} exercises`,
-        all.filter((e) => e.pattern === current.patternId && !current.first.includes(e.id))]);
-    } else {
-      for (const muscle of [...new Set(all.map((e) => e.muscle))].sort()) sections.push([muscle, all.filter((e) => e.muscle === muscle)]);
+    const { movement } = current;
+    const same = all.filter((e) => e.pattern === movement?.pattern);
+    if (same.length) sections.push([`Other ${movement.label.toLowerCase()} exercises`, same]);
+    for (const muscle of [...new Set(all.map((e) => e.muscle))].sort()) {
+      sections.push([muscle, all.filter((e) => e.muscle === muscle && !same.includes(e))]);
     }
   }
   return sections.filter(([, list]) => list.length).map(([title, list]) => `
@@ -63,6 +76,8 @@ actions["sheet-close"] = () => closeSheet();
 actions["sheet-pick"] = ({ id }) => current.pick(id);
 actions["sheet-search"] = (_, el) => {
   current.query = el.value;
-  document.getElementById("sheet-list").innerHTML = listHtml();
+  const list = document.getElementById("sheet-list");
+  list.innerHTML = listHtml();
+  list.parentElement.scrollTop = 0;
   return "keep";
 };

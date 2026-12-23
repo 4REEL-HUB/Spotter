@@ -62,7 +62,29 @@ export const icon = {
   grip: svg("M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01").replace('stroke-width="2"', 'stroke-width="3.5"'),
   more: svg("M5 12h.01M12 12h.01M19 12h.01").replace('stroke-width="2"', 'stroke-width="3"'),
   link: svg("M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"),
+  clear: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7" stroke="var(--surface-2)" stroke-width="2" stroke-linecap="round"/></svg>`,
 };
+
+/** A search field with a button that clears it. `action` is its data-input action. */
+export const searchField = (action, placeholder, value) => `
+  <div class="search-box">
+    <input class="search" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
+      placeholder="${placeholder}" value="${esc(value)}" data-input="${action}">
+    <button class="clear" data-action="search-clear" aria-label="Clear search">${icon.clear}</button>
+  </div>`;
+actions["search-clear"] = (_, el) => {
+  const field = el.previousElementSibling;
+  field.value = "";
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  field.focus();
+  return "keep";
+};
+
+/** Show an element over the page, with the keyboard closed so that it does not cover the element. */
+function overlay(el) {
+  document.activeElement?.blur();
+  document.body.append(el);
+}
 
 /** The button between two exercises that links them as a superset or unlinks them. `data` holds
  *  the button's data attributes, among them its action. */
@@ -93,7 +115,7 @@ export function ask(message, { ok = "OK", danger = false, text = null } = {}) {
       bg.remove();
       resolve(text == null ? yes : yes ? bg.querySelector("textarea").value : null);
     });
-    document.body.append(bg);
+    overlay(bg);
     bg.querySelector("textarea")?.focus();
   });
 }
@@ -147,8 +169,10 @@ export function choose(title, options) {
     bg.className = "sheet-bg";
     bg.innerHTML = `
       <div class="sheet menu" role="dialog" aria-modal="true">
-        <div class="grabber"></div>
-        <div class="eyebrow" style="margin:0 4px 8px">${esc(title)}</div>
+        <div class="sheet-head">
+          <div class="grabber"></div>
+          <div class="eyebrow" style="padding:0 4px 8px">${esc(title)}</div>
+        </div>
         <div class="list">${options.map((o) => `
           <button data-key="${esc(o.key)}" class="${o.danger ? "danger" : ""}">
             <span class="grow">${esc(o.label)}</span>${o.on ? icon.check : ""}</button>`).join("")}</div>
@@ -161,7 +185,7 @@ export function choose(title, options) {
       bg.remove();
       resolve(button?.dataset.key || null);
     });
-    document.body.append(bg);
+    overlay(bg);
   });
 }
 
@@ -192,13 +216,13 @@ export function dropdown(anchor, sections) {
       bg.remove();
       resolve(button?.dataset.key || null);
     });
-    document.body.append(bg);
+    overlay(bg);
   });
 }
 
 export function toast(message) {
   document.querySelector(".toast")?.remove();
   const el = Object.assign(document.createElement("div"), { className: "toast", textContent: message });
-  document.body.append(el);
+  overlay(el);
   setTimeout(() => el.remove(), 2600);
 }

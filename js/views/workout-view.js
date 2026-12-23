@@ -22,7 +22,6 @@ import { actions, ask, cap, choose, dropdown, esc, fmtKg, ago, since, setsText, 
 import { openSheet, closeSheet } from "./sheet.js";
 import { confetti } from "../confetti.js";
 import { explode } from "../explosion.js";
-import { exerciseOrigin } from "./library-view.js";
 import { starMark } from "./star.js";
 
 const today = () => localIso(new Date()).slice(0, 10);
@@ -260,7 +259,6 @@ actions["ex-menu"] = async ({ e }) => {
   ];
   const pick = await choose(exercise(entry.ex).name, options);
   if (pick === "details") {
-    exerciseOrigin.back = "#workout";
     location.hash = `#exercise-${entry.ex}`;
     return "keep";
   }
@@ -292,7 +290,7 @@ actions["add-gap"] = ({ id }) => addExercise(id);
 actions.swap = ({ e }) => {
   const entry = state.active.exercises[+e];
   openSheet({
-    title: "Swap exercise", first: [], exclude: [entry.ex],
+    title: "Swap exercise", exclude: [entry.ex],
     pick: async (id) => {
       await swapTo(+e, id);
       closeSheet();
@@ -300,7 +298,7 @@ actions.swap = ({ e }) => {
   });
 };
 actions["add-exercise"] = () => openSheet({
-  title: "Add exercise", first: [], exclude: inWorkout(),
+  title: "Add exercise", exclude: inWorkout(),
   pick: async (id) => { await addExercise(id); closeSheet(); },
 });
 actions["save-template"] = async () => {

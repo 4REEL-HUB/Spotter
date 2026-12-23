@@ -218,7 +218,7 @@ function changeTracked(change) {
 actions["tracked-move"] = ({ from, to }) => changeTracked((list) => moveItem(list, +from, +to));
 actions["tracked-remove"] = ({ i }) => changeTracked((list) => { list.splice(+i, 1); });
 actions["tracked-add"] = () => openSheet({
-  title: "Add to the dashboard", first: [], exclude: chosenTracked(),
+  title: "Add to the dashboard", exclude: chosenTracked(),
   pick: async (id) => { await changeTracked((list) => { list.push(id); }); closeSheet(); },
 });
 actions["tracked-auto"] = () => {
@@ -248,5 +248,12 @@ actions["weigh-add"] = () => {
 };
 actions["weigh-del"] = ({ date }) => setWeight(date, null);
 
-actions["progress-ex"] = ({ id }) => { state.ui.progressEx = id; };
+// The first tap on a tile shows its chart, and a tap on the tile that is shown opens the exercise.
+actions["progress-ex"] = ({ id }, el) => {
+  if (!el.classList.contains("on")) state.ui.progressEx = id;
+  else {
+    location.hash = `#exercise-${id}`;
+    return "keep";
+  }
+};
 actions["progress-range"] = ({ v }) => { state.ui.progressRange = v; };

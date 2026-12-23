@@ -10,7 +10,7 @@ import { suggestedTemplateId, planFor, startWorkout } from "../workout.js";
 import { sessionsWithin } from "../history.js";
 import { actions, ask, choose, esc, fmtKg, since, modeBadge, icon, linkButton } from "../ui.js";
 import { moveLinked, removeLinked, toggleLink } from "../reorder.js";
-import { openSheet, closeSheet } from "./sheet.js";
+import { openSheet, openSwap, closeSheet } from "./sheet.js";
 import { starMark } from "./star.js";
 
 export function today() {
@@ -143,6 +143,8 @@ export function templateView(id) {
           <button data-action="tpl-sets" data-id="${id}" data-i="${i}" data-d="1" aria-label="More sets">+</button>
         </div>
         <button class="chip small ${slot.finisher ? "on" : ""}" data-action="tpl-finisher" data-id="${id}" data-i="${i}">${slot.finisher ? FINISHER_LABEL[slot.finisher] : "No finisher"}</button>
+        <span class="grow"></span>
+        <button class="chip small" data-action="tpl-swap" data-id="${id}" data-i="${i}">Swap</button>
       </div>
     </div>${i < t.slots.length - 1 ? linkButton(slot.superset, `data-action="tpl-superset" data-id="${id}" data-i="${i}"`) : ""}`).join("");
   const body = `
@@ -207,16 +209,14 @@ actions["tpl-remove"] = ({ id, i }) => {
   return saveProgram();
 };
 actions["tpl-add"] = ({ id }) => openSheet({
-  title: "Add exercise", first: [], exclude: ownTemplate(id).slots.map((s) => s.ex),
+  title: "Add exercise", exclude: ownTemplate(id).slots.map((s) => s.ex),
   pick: async (ex) => { addTemplateSlot(ownTemplate(id), ex); await saveProgram(); closeSheet(); },
 });
 actions["tpl-swap"] = ({ id, i }) => {
   const t = ownTemplate(id);
-  const ex = exercise(t.slots[+i].ex);
-  openSheet({
-    title: "Replace exercise", first: [], exclude: t.slots.map((s) => s.ex), patternId: ex?.pattern,
-    pattern: state.library.patterns.get(ex?.pattern)?.label ?? "",
-    pick: async (next) => { replaceTemplateSlot(t, +i, next); await saveProgram(); closeSheet(); },
+  openSwap(t.slots[+i].ex, t.slots.map((s) => s.ex), (next) => {
+    replaceTemplateSlot(t, +i, next);
+    return saveProgram();
   });
 };
 actions["tpl-reset"] = async ({ id }) => {

@@ -9,18 +9,15 @@ import { exerciseSeries, records, bestSet, muscleShares } from "../history.js";
 import { loadFor, repsFor, effectiveLoad } from "../progression.js";
 import { MUSCLES, MINOR_MUSCLES } from "../library.js";
 import { lineChart, compact, rangeStart, rangeChips } from "../charts.js";
-import { actions, esc, ago, cap, fmtDate, fmtKg, setsText } from "../ui.js";
+import { actions, esc, ago, cap, fmtDate, fmtKg, searchField, setsText } from "../ui.js";
 
 const METRICS = { e1rm: "Est. 1RM", top: "Heaviest", volume: "Set volume" };
-
-/** Where the Back link of an exercise page leads when the page was opened from the workout. */
-export const exerciseOrigin = { back: null };
 
 export function libraryView() {
   const muscles = ["all", ...MUSCLES, ...MINOR_MUSCLES];
   const chips = muscles.map((m) => `<button class="chip ${(state.ui.muscle ?? "all") === m ? "on" : ""}" data-action="lib-muscle" data-m="${m}" style="text-transform:capitalize">${m}</button>`).join("");
   const body = `
-    <input class="search" type="search" placeholder="Search exercises" value="${esc(state.ui.libQuery ?? "")}" data-input="lib-search">
+    ${searchField("lib-search", "Search exercises", state.ui.libQuery ?? "")}
     <div class="chips" style="margin-top:10px">${chips}</div>
     <div id="lib-list">${libraryList()}</div>`;
   return { title: "Library", tab: "library", body };
@@ -63,7 +60,7 @@ export function exerciseView(id) {
     </div>${muscleTags(id)}${cuesCard(id)}`;
   const body = entries.length ? head + recordsCard(entries, e) + calculatorCard(id, entries, e) + chartCard(entries, e) + repTable(entries, e) + targetsCard(id, e) + recentList(entries)
     : head + `<div class="empty">No sessions with this exercise yet</div>` + targetsCard(id, e);
-  return { title: e.name, back: exerciseOrigin.back ?? "#library", body };
+  return { title: e.name, back: "#library", body };
 }
 
 /** The muscles the exercise trains as tags, each filled from the left by the share of a set that
