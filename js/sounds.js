@@ -65,15 +65,16 @@ function unlock() {
 
 /** Get the audio clock going again when it stands still. iOS stops it while the app is off the
  *  screen, and afterwards it can stand still although the context's state is "running"; a suspend
- *  and a resume then restart it. While the audio is stuck, a waiting sound is dropped, so that it
- *  does not play long after the rest has ended. */
+ *  and a resume then restart it. A clock at 0 is left alone: it moves once the phone's audio has
+ *  started. While the audio is stuck, a waiting sound is dropped, so that it does not play long
+ *  after the rest has ended. */
 function watch() {
   if (!audio || document.hidden) return;
   still = audio.currentTime === clock ? still + 1 : 0;
   clock = audio.currentTime;
   if (still >= STUCK) playing?.stop();
   if (audio.state === "running") {
-    if (still % STUCK === 2) audio.suspend().then(() => audio.resume()).catch(() => {});
+    if (clock && still % STUCK === 2) audio.suspend().then(() => audio.resume()).catch(() => {});
   } else if (still % 2) audio.resume().catch(() => {});
 }
 
