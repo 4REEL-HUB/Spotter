@@ -12,7 +12,7 @@
 
 import { state, exercise, bodyweight, setWeight, saveActive, saveProgram } from "../state.js";
 import { template, targetFor, alternativeSections, proposeChange, plainBodyweight, favorites, SET_TYPES, SET_TYPE_LABEL } from "../program.js";
-import { muscleStats, muscleShares } from "../history.js";
+import { beatsE1rm, muscleStats, muscleShares } from "../history.js";
 import { MUSCLES } from "../library.js";
 import { WEEKLY_SETS_GUIDE } from "./muscles.js";
 import { logSet, undoSet, editSet, setEdited, setType, setWarmups, addSet, removeSet, removeExercise, swapExercise, addExercise, toggleSuperset,
@@ -21,6 +21,7 @@ import { isUntouched } from "../carry.js";
 import { actions, ask, cap, choose, dropdown, esc, fmtKg, ago, since, setsText, icon, toast, linkButton } from "../ui.js";
 import { openSheet, closeSheet } from "./sheet.js";
 import { confetti } from "../confetti.js";
+import { explode } from "../explosion.js";
 import { exerciseOrigin } from "./library-view.js";
 import { starMark } from "./star.js";
 
@@ -173,14 +174,17 @@ function showValues(e) {
 }
 
 // The check mark logs a set with the values shown, and a second tap undoes it. A set still
-// without a weight puts the cursor in its weight field instead.
-actions.tick = (d) => {
+// without a weight puts the cursor in its weight field instead. A set with a new best estimated
+// one-rep max explodes.
+actions.tick = (d, el) => {
   const set = setAt(d);
   if (set.done) return undoSet(+d.e, +d.s);
   if (set.kg == null) {
     input(d.e, d.s, "kg")?.focus();
     return "keep";
   }
+  const { ex, sets } = state.active.exercises[+d.e];
+  if (beatsE1rm(set, sets.filter((s) => s.done), state.index.get(ex), exercise(ex), bodyweight())) explode(el);
   return logSet(+d.e, +d.s);
 };
 actions["set-type"] = async (d) => {

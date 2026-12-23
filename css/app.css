@@ -245,7 +245,7 @@ a.btn { text-decoration: none; }
 .set .rir { font-size: 13px; color: var(--muted); }
 .set .tick {
   justify-self: center; width: 36px; height: 36px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--accent-text) 75%, var(--line));
-  display: grid; place-items: center;
+  display: grid; place-items: center; touch-action: manipulation;
 }
 .set.done .tick { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .set.done .val { color: var(--muted); }
@@ -271,6 +271,18 @@ button.link.danger { color: var(--danger); }
 .link-btn button { font-size: 13px; font-weight: 650; color: var(--accent-text); padding: 6px 12px; border-radius: 999px; background: var(--surface); }
 .link-btn button.on { color: var(--accent-ink); background: var(--accent); }
 .note { width: 100%; border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 10px; font-size: 16px; }
+
+/* Explosion on the check mark of a record (js/explosion.js): the frames of the image run from left to
+   right and from top to bottom, and the base of the explosion sits on the check mark. */
+.boom {
+  position: fixed; z-index: 200; width: 300px; height: 300px; transform: translate(-50%, -100%); pointer-events: none;
+  background: url("../img/explosion.png") no-repeat 0 0 / 3000px 1500px; image-rendering: pixelated;
+  animation: boom-x 0.2s steps(10) 5 forwards, boom-y 1s steps(5) forwards;
+}
+.boom i { position: absolute; left: 50%; bottom: -9px; width: 52px; height: 54px; margin-left: -26px; pointer-events: auto; touch-action: manipulation; }
+@keyframes boom-x { to { background-position-x: -3000px; } }
+@keyframes boom-y { to { background-position-y: -1500px; } }
+@media (prefers-reduced-motion: reduce) { .boom { background: none; } }
 
 /* Rest timer */
 .timer {

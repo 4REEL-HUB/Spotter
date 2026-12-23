@@ -1,5 +1,5 @@
-// Sounds for the end of the rest timer. A synthesized sound is a `play(ctx, t)` function of the
-// AudioContext and the start time in seconds. A sound with a `file` (relative to
+// Sounds for the end of the rest timer and for a record. A synthesized sound is a `play(ctx, t)`
+// function of the AudioContext and the start time in seconds. A sound with a `file` (relative to
 // the app, listed in the service worker's SHELL) is decoded once and played from its buffer.
 //
 // iOS only lets an AudioContext start sound after a user gesture, so unlockAudio() runs on every
@@ -21,8 +21,8 @@ export function unlockAudio() {
   } catch { audio = null; }
 }
 
-/** Decode the sound files, so that they play without delay when the rest ends. A file that
- *  failed to load is tried again on the next tap. */
+/** Decode the sound files, so that they play without delay. A file that failed to load is tried
+ *  again on the next tap. */
 function loadFiles() {
   for (const [id, { file }] of Object.entries(SOUNDS)) {
     if (!file || buffers.has(id) || loading.has(id)) continue;
@@ -45,18 +45,11 @@ function voice(ctx, at, { freq, gain = 0.3, attack = 0.01, dur }) {
   osc.stop(at + dur + 0.05);
 }
 
+/** The sounds by id. Those with a label are the choices for the end of the rest. */
 export const SOUNDS = {
-  bell: {
-    label: "Boxing bell",
-    // A struck bell rings at inharmonic partials, and a round bell is three quick strikes.
-    play(ctx, t) {
-      for (const strike of [0, 0.3, 0.6]) {
-        [[1, 0.35], [2.01, 0.2], [2.76, 0.25], [4.07, 0.12], [5.4, 0.08]].forEach(([ratio, gain]) =>
-          voice(ctx, t + strike, { freq: 780 * ratio, gain, attack: 0.003, dur: 1.1 }));
-      }
-    },
-  },
+  bell: { label: "Boxing bell", file: "sounds/bell.mp3" },
   fahh: { label: "FAHHH", file: "sounds/fahhh.mp3" },
+  explosion: { file: "sounds/explosion.mp3" },
   beep: {
     label: "Two beeps",
     play(ctx, t) {
@@ -67,7 +60,10 @@ export const SOUNDS = {
 
 export const DEFAULT_SOUND = "bell";
 
-/** Play a sound by id (a key of SOUNDS); unknown ids and "off" are silent. */
+let playing = null;
+
+/** Play a sound by id (a key of SOUNDS); unknown ids and "off" are silent. A sound from a file cuts
+ *  off the one before it, so quick repeats don't add up in loudness. */
 export function playSound(id) {
   const sound = Object.hasOwn(SOUNDS, id) ? SOUNDS[id] : null;
   if (!audio || !sound) return;
@@ -75,7 +71,8 @@ export function playSound(id) {
   if (!sound.file) return sound.play(audio, audio.currentTime + 0.02);
   const buffer = buffers.get(id);
   if (!buffer) return;
-  const src = Object.assign(audio.createBufferSource(), { buffer });
-  src.connect(audio.destination);
-  src.start();
+  playing?.stop();
+  playing = Object.assign(audio.createBufferSource(), { buffer });
+  playing.connect(audio.destination);
+  playing.start();
 }

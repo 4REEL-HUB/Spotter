@@ -150,6 +150,17 @@ export function sessionRecords(sessions, exerciseOf, bodyweight) {
 }
 
 /**
+ * Whether a set beats the best estimated one-rep max of its exercise so far, by the rules of
+ * sessionRecords. `logged` are the sets already logged in the same workout, and `entries` the
+ * exercise's earlier sessions. A timed hold has 0 reps and no one-rep max.
+ */
+export function beatsE1rm(set, logged, entries, ex, bodyweight) {
+  if (set.warmup || !set.reps || !entries?.length) return false;
+  const before = [...entries.flatMap((e) => e.sets), ...working(logged)];
+  return setE1rm(set, ex, bodyweight) > Math.max(...before.map((s) => setE1rm(s, ex, bodyweight))) + 1e-9;
+}
+
+/**
  * True when an exercise's last n sessions brought no estimate above the best of the n sessions
  * before them, all without a break longer than RETURN_AFTER_DAYS. `series` is from exerciseSeries.
  */

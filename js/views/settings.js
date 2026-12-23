@@ -14,7 +14,7 @@ import { alertMode, setAlertMode, pushSupported } from "../push.js";
 
 /** Accent colors; red is the default of the stylesheet (--accent in css/app.css). */
 const ACCENTS = { red: "#d93d42", orange: "#cc420b", blue: "#2f6fe4", green: "#26883f" };
-const SOUND_CHOICES = { ...Object.fromEntries(Object.entries(SOUNDS).map(([id, s]) => [id, s.label])), off: "Off" };
+const SOUND_CHOICES = { ...Object.fromEntries(Object.entries(SOUNDS).filter(([, s]) => s.label).map(([id, s]) => [id, s.label])), off: "Off" };
 
 /** The sync status of this device: undefined until read, null when sync is off, "unreadable" when
  *  the stored settings could not be read, else as syncStatus gives it. */

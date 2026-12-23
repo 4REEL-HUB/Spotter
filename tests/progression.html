@@ -4,7 +4,7 @@
 <pre id="out">running</pre>
 <script type="module">
 import { e1rm, planExercise, nextSetWeight, warmupSets, finisherSets, nextTemplateId } from "../js/progression.js";
-import { indexByExercise, sessionRecords, stalled, records, muscleShares, weeklyStats, cleanSession, setCount } from "../js/history.js";
+import { indexByExercise, sessionRecords, beatsE1rm, stalled, records, muscleShares, weeklyStats, cleanSession, setCount } from "../js/history.js";
 import { cleanProgram, trainingValue, warmupFor, builtinDays, dayPlan, template, proposeChange } from "../js/program.js";
 import { state, cleanSettings, storedSettings } from "../js/state.js";
 import { parseCsv, csvKind, weighIns, strongSessions, splitWeighted } from "../js/strong.js";
@@ -122,6 +122,13 @@ check("records: heaviest weight for at least 6 reps", rec.reps.get(6).value, 60)
 check("records: heaviest weight", rec.heaviest.value, 70);
 check("records: the estimated 1RM leaves out the logged RIR",
   records([{ date: today, sets: [{ kg: 100, reps: 5, rir: 3 }] }], barbell, 90).e1rm.value, e1rm(100, 5, 0));
+const beats = (set, logged = [], entries = [{ date: daysAgo(7), sets: [{ kg: 100, reps: 5 }] }]) => beatsE1rm(set, logged, entries, barbell, 90);
+check("record set: more reps or more weight than ever", [beats({ kg: 100, reps: 6 }), beats({ kg: 102.5, reps: 5 })], [true, true]);
+check("record set: matching the best is no record", beats({ kg: 100, reps: 5 }), false);
+check("record set: a better set earlier in the workout keeps the record", beats({ kg: 100, reps: 6 }, [{ kg: 100, reps: 7 }]), false);
+check("record set: a warm-up earlier in the workout does not count", beats({ kg: 100, reps: 6 }, [{ kg: 100, reps: 7, warmup: true }]), true);
+check("record set: none for a warm-up, a timed hold or a first session",
+  [beats({ kg: 200, reps: 5, warmup: true }), beats({ kg: 200, reps: 0 }), beats({ kg: 200, reps: 5 }, [], null)], [false, false, false]);
 const volumePrs = sessionRecords([
   session("a", "2026-01-01T10:00:00", [[60, 8], [60, 8], [60, 8]]),
   session("b", "2026-01-08T10:00:00", [[62.5, 8]]),
