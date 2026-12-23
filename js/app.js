@@ -12,7 +12,7 @@ import { progressView, bodyView, trackedView } from "./views/progress.js";
 import { settingsView, applyAppearance } from "./views/settings.js";
 import { startSync } from "./sync.js";
 import { sheetHtml } from "./views/sheet.js";
-import { playSound, unlockAudio } from "./sounds.js";
+import { needsTap, playSound, startSound } from "./sounds.js";
 import { beginReorder } from "./reorder.js";
 import { loadDevice, restChanged } from "./push.js";
 
@@ -109,7 +109,6 @@ document.addEventListener("pointerup", (event) => {
 });
 
 document.addEventListener("click", (event) => {
-  unlockAudio();
   document.querySelector(".tip")?.remove();
   // A click that ends a swipe does nothing, and a tap on a swiped row closes it, except on its
   // delete button.
@@ -228,11 +227,12 @@ function tick() {
     document.getElementById("timer-clock").textContent = fmtClock(Math.ceil(left));
     document.getElementById("timer-bar").style.width = `${Math.max(0, Math.min(100, (left / rest.total) * 100))}%`;
     timer.classList.toggle("over", left <= 0);
-    document.getElementById("timer-label").textContent = left > 0 ? "Rest" : "Rest done";
+    const muted = needsTap() && state.settings.sound !== "off";
+    document.getElementById("timer-label").textContent = left <= 0 ? "Rest done" : muted ? "Tap for sound" : "Rest";
   }
   if (left <= 0 && alerted !== rest.endsAt) {
     alerted = rest.endsAt;
-    if (left > -2) {
+    if (left > -1) {
       playSound(state.settings.sound);
       timer?.classList.add("flash");
     }
@@ -275,6 +275,7 @@ await Promise.all([loadState(), loadDevice()]);
 applyAppearance();
 render();
 updateWakeLock();
+startSound();
 persist();
 startSync();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

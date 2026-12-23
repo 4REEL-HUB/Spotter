@@ -1,76 +1,92 @@
-// Sounds for the end of the rest timer and for a record. A synthesized sound is a `play(ctx, t)`
-// function of the AudioContext and the start time in seconds. A sound with a `file` (relative to
-// the app, listed in the service worker's SHELL) is decoded once and played from its buffer.
+// Sounds for the end of the rest timer and for a record. The files are relative to the app and
+// listed in the service worker's SHELL.
 //
-// iOS only lets an AudioContext start sound after a user gesture, so unlockAudio() runs on every
-// tap and playSound() does nothing before the first one.
-
-let audio = null;
-const buffers = new Map();
-const loading = new Set();
-
-export function unlockAudio() {
-  try {
-    if (!audio) {
-      if (navigator.audioSession) navigator.audioSession.type = "transient";
-      audio = new AudioContext();
-    }
-    // iOS leaves the context "interrupted" after the app was in the background.
-    if (audio.state !== "running") audio.resume();
-    loadFiles();
-  } catch { audio = null; }
-}
-
-/** Decode the sound files, so that they play without delay. A file that failed to load is tried
- *  again on the next tap. */
-function loadFiles() {
-  for (const [id, { file }] of Object.entries(SOUNDS)) {
-    if (!file || buffers.has(id) || loading.has(id)) continue;
-    loading.add(id);
-    fetch(file).then((res) => res.arrayBuffer()).then((data) => audio.decodeAudioData(data))
-      .then((buffer) => buffers.set(id, buffer)).catch(() => {}).finally(() => loading.delete(id));
-  }
-}
-
-/** One sine voice at `freq` Hz with peak level `gain`, rising for `attack` and lasting `dur` seconds. */
-function voice(ctx, at, { freq, gain = 0.3, attack = 0.01, dur }) {
-  const osc = ctx.createOscillator();
-  osc.frequency.setValueAtTime(freq, at);
-  const env = ctx.createGain();
-  env.gain.setValueAtTime(0.0001, at);
-  env.gain.exponentialRampToValueAtTime(gain, at + attack);
-  env.gain.exponentialRampToValueAtTime(0.0001, at + dur);
-  osc.connect(env).connect(ctx.destination);
-  osc.start(at);
-  osc.stop(at + dur + 0.05);
-}
+// The sounds mix with the music of other apps and never pause it. iOS mutes such sounds in silent
+// mode and stops them while the app is off the screen.
 
 /** The sounds by id. Those with a label are the choices for the end of the rest. */
 export const SOUNDS = {
   bell: { label: "Boxing bell", file: "sounds/bell.mp3" },
   fahh: { label: "FAHHH", file: "sounds/fahhh.mp3" },
+  beep: { label: "Two beeps", file: "sounds/beep.mp3" },
   explosion: { file: "sounds/explosion.mp3" },
-  beep: {
-    label: "Two beeps",
-    play(ctx, t) {
-      [[0, 880], [0.22, 1175]].forEach(([at, freq]) => voice(ctx, t + at, { freq, gain: 0.4, attack: 0.02, dur: 0.18 }));
-    },
-  },
 };
 
 export const DEFAULT_SOUND = "bell";
 
-let playing = null;
+const CHECK = 250;  // ms between two checks of the audio clock
+const STUCK = 8;    // the audio is stuck when the clock has stood still for this many checks
 
-/** Play a sound by id (a key of SOUNDS); unknown ids and "off" are silent. A sound from a file cuts
- *  off the one before it, so quick repeats don't add up in loudness. */
+const buffers = new Map();
+const loading = new Set();
+let decoder = null;
+let audio = null;    // the AudioContext, made in a tap because iOS starts none without one
+let playing = null;  // the source node of the last sound
+let clock = 0;       // the audio clock at the last check
+let still = 0;       // the number of checks in a row at which it had not moved
+
+/** Load the sounds and keep the audio going while the app is on the screen. */
+export function startSound() {
+  load();
+  // iOS sends no click for a tap on plain text or the background, hence touchend.
+  for (const type of ["touchend", "click"]) document.addEventListener(type, unlock, true);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) playing?.stop(); });
+  setInterval(watch, CHECK);
+}
+
+/** Decode the sound files, so that they play without delay. A file that failed to load is tried
+ *  again on the next tap. */
+function load() {
+  decoder ??= new OfflineAudioContext(1, 1, 48000);
+  for (const [id, { file }] of Object.entries(SOUNDS)) {
+    if (buffers.has(id) || loading.has(id)) continue;
+    loading.add(id);
+    fetch(file).then((res) => res.arrayBuffer()).then((data) => decoder.decodeAudioData(data))
+      .then((buffer) => buffers.set(id, buffer)).catch(() => {}).finally(() => loading.delete(id));
+  }
+}
+
+/** Start the audio, on every tap. Stuck audio gets a new AudioContext. */
+function unlock() {
+  load();
+  try {
+    if (still >= STUCK) {
+      audio.close().catch(() => {});
+      audio = null;
+      still = 0;
+    }
+    if (!audio) {
+      if (navigator.audioSession) navigator.audioSession.type = "transient";
+      audio = new AudioContext();
+    }
+    if (audio.state !== "running") audio.resume().catch(() => {});
+  } catch { audio = null; }
+}
+
+/** Get the audio clock going again when it stands still. iOS stops it while the app is off the
+ *  screen, and afterwards it can stand still although the context's state is "running"; a suspend
+ *  and a resume then restart it. While the audio is stuck, a waiting sound is dropped, so that it
+ *  does not play long after the rest has ended. */
+function watch() {
+  if (!audio || document.hidden) return;
+  still = audio.currentTime === clock ? still + 1 : 0;
+  clock = audio.currentTime;
+  if (still >= STUCK) playing?.stop();
+  if (audio.state === "running") {
+    if (still % STUCK === 2) audio.suspend().then(() => audio.resume()).catch(() => {});
+  } else if (still % 2) audio.resume().catch(() => {});
+}
+
+/** Whether the next sound needs a tap on the screen first. */
+export const needsTap = () => !audio || still >= STUCK;
+
+/** Play a sound by id (a key of SOUNDS); unknown ids and "off" are silent, and so is every sound
+ *  while the app is off the screen. A sound cuts off the one before it, so quick repeats don't add
+ *  up in loudness. */
 export function playSound(id) {
-  const sound = Object.hasOwn(SOUNDS, id) ? SOUNDS[id] : null;
-  if (!audio || !sound) return;
-  if (audio.state !== "running") audio.resume();
-  if (!sound.file) return sound.play(audio, audio.currentTime + 0.02);
   const buffer = buffers.get(id);
-  if (!buffer) return;
+  if (!audio || !buffer || document.hidden) return;
+  if (audio.state !== "running") audio.resume().catch(() => {});
   playing?.stop();
   playing = Object.assign(audio.createBufferSource(), { buffer });
   playing.connect(audio.destination);

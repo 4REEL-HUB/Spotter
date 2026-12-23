@@ -292,6 +292,7 @@ button.link.danger { color: var(--danger); }
 }
 .timer .inner { max-width: 560px; margin: 0 auto; display: flex; align-items: center; gap: 10px; }
 .timer .clock { font-size: 28px; font-weight: 750; letter-spacing: -0.02em; min-width: 82px; }
+@media (max-width: 359px) { .timer .inner { gap: 6px; } .timer .clock { min-width: 60px; } }
 .timer .bar { height: 4px; background: var(--surface-2); border-radius: 2px; overflow: hidden; margin: 0 auto 8px; max-width: 560px; }
 .timer .bar div { height: 100%; background: var(--chart); transition: width 0.25s linear; }
 .timer.over .clock { color: var(--up); }

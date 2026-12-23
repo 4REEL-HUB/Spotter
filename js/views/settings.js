@@ -79,6 +79,7 @@ export function settingsView() {
       <div class="small muted" style="margin:10px 0 6px">Sound when the rest ends</div>
       <div class="chips" style="flex-wrap:wrap">${Object.entries(SOUND_CHOICES).map(([id, label]) =>
         `<button class="chip ${(s.sound ?? DEFAULT_SOUND) === id ? "on" : ""}" data-action="sound" data-id="${id}">${label}</button>`).join("")}</div>
+      <p class="small muted" style="margin:8px 0 0">Your iPhone mutes this sound in silent mode.</p>
       ${alertCard()}
     </section>
     <section class="card">
