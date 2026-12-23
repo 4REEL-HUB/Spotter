@@ -1,11 +1,12 @@
 // History: logged sessions by month with their exercises and best sets, and the page of one
-// session, which can also be edited.
+// session, which can also be edited (see editor.js).
 
 import { state, exercise, bodyweight, saveSessions, deleteSession } from "../state.js";
 import { working, volumeOf, bestSet, setCount, setE1rm, sessionBest } from "../history.js";
 import { actions, ask, choose, esc, fmtDate, fmtKg, plural, ordinal, toast, RECORD_LABEL } from "../ui.js";
 import { SET_TYPES, SET_TYPE_LABEL } from "../program.js";
-import { openSheet, openSwap, closeSheet } from "./sheet.js";
+import { isWorking, workingSets, addWorkingSet } from "../workout.js";
+import { editor } from "./editor.js";
 import { starMark } from "./star.js";
 
 const PAGE = 30;
@@ -86,32 +87,46 @@ export function sessionView(id) {
   const s = state.sessions.find((x) => x.id === id);
   if (!s) return { title: "Workout", back: "#history", body: `<div class="empty">Workout not found</div>` };
   const editing = state.ui.editing === id;
+  return {
+    title: s.name, back: "#history", body: editing ? editBody(s) : viewBody(s),
+    right: `<button class="btn small ${editing ? "primary" : ""}" data-action="s-edit" data-id="${esc(id)}">${editing ? "Done" : "Edit"}</button>`,
+  };
+}
+
+function viewBody(s) {
   const date = new Date(s.start);
   const work = s.exercises.flatMap((e) => working(e.sets));
-  const prs = state.records.get(id) ?? [];
-  const cards = s.exercises.map((e, i) => (editing ? editCard(e, i) : viewCard(e, prs))).join("");
-  const header = editing ? `
-    <div class="field-label">Name</div>
-    <input class="search" value="${esc(s.name)}" data-change="s-field" data-f="name">
-    <div class="fields" style="margin-top:4px">
-      <div><div class="field-label">Start</div><input class="search" type="datetime-local" value="${s.start.slice(0, 16)}" data-change="s-field" data-f="start"></div>
-      <div><div class="field-label">Minutes</div><input class="search num" inputmode="numeric" value="${s.durationMin ?? ""}" data-change="s-field" data-f="durationMin"></div>
-    </div>` : `
+  const prs = state.records.get(s.id) ?? [];
+  return `
     <div class="eyebrow" style="margin-top:8px">${fmtDate(date, { weekday: "long", day: "numeric", month: "long", year: "numeric" })} · ${time(date)}</div>
     <div class="stats">
       <div class="stat"><b class="num">${s.durationMin ?? "–"}</b><span>minutes</span></div>
       <div class="stat"><b class="num">${setCount(work)}</b><span>working sets</span></div>
       <div class="stat"><b class="num">${Math.round(volumeOf(work)).toLocaleString()}</b><span>kg volume</span></div>
     </div>
-    ${prs.length ? `<div class="pr-strip">${plural(prs.length, "personal record")}</div>` : ""}`;
-  const footer = editing ? `
-    <button class="btn block" data-action="s-add-ex">+ Add exercise</button>
-    <button class="btn block danger" style="margin-top:8px" data-action="delete-session" data-id="${esc(id)}">Delete workout</button>` : "";
-  return {
-    title: s.name, back: "#history", body: header + cards + footer,
-    right: `<button class="btn small ${editing ? "primary" : ""}" data-action="s-edit" data-id="${esc(id)}">${editing ? "Done" : "Edit"}</button>`,
-  };
+    ${prs.length ? `<div class="pr-strip">${plural(prs.length, "personal record")}</div>` : ""}
+    ${s.exercises.map((e) => viewCard(e, prs)).join("")}`;
 }
+
+/** The exercise editor with the start, the duration and every logged set. */
+const editBody = (s) => `
+  ${editor({
+    name: s.name,
+    list: s.exercises,
+    edit,
+    sets: workingSets,
+    step: stepSets,
+    add: (x, ex) => { x.exercises.push({ ex, sets: [{ kg: 0, reps: 8 }] }); },
+    replace: (x, i, ex) => { x.exercises[i].ex = ex; },
+    question: "Remove this exercise and its sets from the workout?",
+    fields: `
+      <div class="fields" style="margin-top:4px">
+        <div><div class="field-label">Start</div><input class="search" type="datetime-local" value="${s.start.slice(0, 16)}" data-change="s-field" data-f="start"></div>
+        <div><div class="field-label">Minutes</div><input class="search num" inputmode="numeric" value="${s.durationMin ?? ""}" data-change="s-field" data-f="durationMin"></div>
+      </div>`,
+    rows: setRows,
+  })}
+  <button class="btn block danger" style="margin-top:8px" data-action="delete-session" data-id="${esc(s.id)}">Delete workout</button>`;
 
 function viewCard(e, prs) {
   const ex = exercise(e.ex);
@@ -134,20 +149,23 @@ function viewCard(e, prs) {
       ${e.note ? `<div class="small muted">${esc(e.note)}</div>` : ""}</div>${rows}</section>`;
 }
 
-function editCard(e, i) {
+/** The sets of exercise i, each with its type, weight, reps and RIR. */
+function setRows(e, i) {
   const field = (s, f, value) => `<input class="cell num" inputmode="decimal" value="${value ?? ""}" placeholder="–" data-change="s-set" data-e="${i}" data-s="${s}" data-f="${f}">`;
   let n = 0;
-  const rows = e.sets.map((x, s) => `
+  return e.sets.map((x, s) => `
     <div class="edit-set">
       <button class="idx-btn ${x.warmup ? "warm" : ""} ${x.type ? "fin" : ""}" data-action="s-type" data-e="${i}" data-s="${s}" aria-label="Change set type">${setLabel(x) ?? ++n}</button>
       ${field(s, "kg", x.kg)}<span class="muted">kg ×</span>${field(s, "reps", x.reps)}<span class="muted">RIR</span>${field(s, "rir", x.rir)}
       <button class="icon-btn" data-action="s-del-set" data-e="${i}" data-s="${s}" aria-label="Remove set">✕</button>
     </div>`).join("");
-  return `<section class="ex-card"><div class="ex-head"><div class="name">${starMark(e.ex)}${esc(exercise(e.ex)?.name ?? e.ex)}</div></div>
-    ${rows}
-    <div class="ex-foot"><button class="btn small" data-action="s-add-set" data-e="${i}">+ Set</button><span class="grow"></span>
-      <button class="btn small" data-action="s-swap" data-e="${i}">Swap</button>
-      <button class="btn small" data-action="s-del-ex" data-e="${i}">Remove</button></div></section>`;
+}
+
+/** Add a working set like the last one (d = 1), or remove the last one (d = -1) unless it is the
+ *  only one. */
+function stepSets(e, d) {
+  if (d > 0) addWorkingSet(e, ({ kg, reps }) => ({ kg: kg ?? 0, reps }));
+  else if (workingSets(e) > 1) e.sets.splice(e.sets.findLastIndex(isWorking), 1);
 }
 
 const editedSession = () => state.sessions.find((x) => x.id === state.ui.editing);
@@ -155,7 +173,7 @@ const editedSession = () => state.sessions.find((x) => x.id === state.ui.editing
 /** Apply a change to the open session and save it, marking it as edited for sync. */
 async function edit(change) {
   const s = structuredClone(editedSession());
-  change(s);
+  change(s, s.exercises);
   s.exercises = s.exercises.filter((e) => e.sets.length);
   s.editedAt = Date.now();
   await saveSessions([s]);
@@ -164,7 +182,6 @@ async function edit(change) {
 actions["more-history"] = () => { state.ui.historyLimit = (state.ui.historyLimit ?? PAGE) + PAGE; };
 actions["s-edit"] = ({ id }) => { state.ui.editing = state.ui.editing === id ? null : id; };
 actions["s-field"] = ({ f }, el) => edit((s) => {
-  if (f === "name") s.name = el.value.trim() || s.name;
   if (f === "start" && el.value) s.start = `${el.value}:00`.slice(0, 19);
   if (f === "durationMin") s.durationMin = Number.parseInt(el.value, 10) || null;
 });
@@ -191,26 +208,6 @@ actions["s-type"] = async ({ e, s: i }) => {
   });
 };
 actions["s-del-set"] = ({ e, s: i }) => edit((s) => { s.exercises[+e].sets.splice(+i, 1); });
-actions["s-add-set"] = ({ e }) => edit((s) => {
-  const sets = s.exercises[+e].sets;
-  const last = sets.at(-1);
-  sets.push({ kg: last?.kg ?? 0, reps: last?.reps ?? 8 });
-});
-actions["s-del-ex"] = async ({ e }) => {
-  if (await ask("Remove this exercise and its sets from the workout?", { ok: "Remove", danger: true })) return edit((s) => { s.exercises.splice(+e, 1); });
-};
-// Replaces the exercise and keeps its logged sets.
-actions["s-swap"] = ({ e }) => {
-  const { exercises } = editedSession();
-  openSwap(exercises[+e].ex, exercises.map((x) => x.ex), (id) => edit((s) => { s.exercises[+e].ex = id; }));
-};
-actions["s-add-ex"] = () => openSheet({
-  title: "Add exercise", exclude: [],
-  pick: async (id) => {
-    await edit((s) => { s.exercises.push({ ex: id, sets: [{ kg: 0, reps: 8 }] }); });
-    closeSheet();
-  },
-});
 actions["delete-session"] = async ({ id }) => {
   if (!(await ask("Delete this workout?", { ok: "Delete", danger: true }))) return;
   await deleteSession(id);

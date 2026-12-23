@@ -68,7 +68,7 @@ export const adaptive = () => !template(state.active.template)?.custom;
 function replan(entry) {
   const ex = exercise(entry.ex);
   const target = targetFor(entry.ex);
-  const work = entry.sets.filter((x) => !x.warmup && !x.type);
+  const work = entry.sets.filter(isWorking);
   for (const s of work) if (!s.done && !s.edited) s.kg = s.planKg ?? s.kg;
   if (state.settings.suggest) work.forEach((done, i) => {
     if (!done.done) return;
@@ -88,7 +88,7 @@ function replan(entry) {
 /** Turn the warm-up sets of entry e on or off, and store the choice as the exercise's own value (see setTrainingValue). */
 export async function setWarmups(e, on) {
   const entry = state.active.exercises[e];
-  const first = entry.sets.find((x) => !x.warmup && !x.type);
+  const first = entry.sets.find(isWorking);
   entry.warmup = on;
   entry.sets = entry.sets.filter((x) => !x.warmup || x.done);
   if (on && !entry.sets.some((x) => x.warmup)) {
@@ -157,8 +157,17 @@ export function setEdited(e) {
   return saveActive();
 }
 
-/** Number of working sets of an entry, without its warm-ups and finisher sets. */
-const workingSets = (entry) => entry.sets.filter((s) => !s.warmup && !s.type).length;
+/** Whether a set is a working set: not a warm-up and not part of a finisher. */
+export const isWorking = (set) => !set.warmup && !set.type;
+/** Number of working sets of an entry. */
+export const workingSets = (entry) => entry.sets.filter(isWorking).length;
+
+/** Add a working set to an entry, after its last one and before the finisher sets. `make` returns
+ *  the set, given the one to copy the weight and reps from. */
+export function addWorkingSet({ sets }, make) {
+  const last = sets.findLast(isWorking) ?? sets.at(-1);
+  sets.splice(sets.findLastIndex((x) => !x.type) + 1, 0, make({ kg: last?.kg, reps: last?.reps ?? 8, rir: last?.rir }));
+}
 
 /** The layout of an entry as a slot: its working sets (three when it has none), its finisher and
  *  its superset link. */
@@ -196,13 +205,9 @@ export function removeExercise(e) {
   return saveActive();
 }
 
-/** Add a working set after the last one, before any finisher sets. */
 export function addSet(e) {
-  const sets = state.active.exercises[e].sets;
-  const last = sets.findLast((x) => !x.warmup && !x.type) ?? sets.at(-1);
-  const kg = last?.kg ?? null, reps = last?.reps ?? 8;
-  const at = sets.findIndex((x) => x.type);
-  sets.splice(at < 0 ? sets.length : at, 0, { kg, planKg: kg, reps, planReps: reps, rir: last?.rir ?? 1, done: false });
+  addWorkingSet(state.active.exercises[e], ({ kg = null, reps, rir }) => (
+    { kg, planKg: kg, reps, planReps: reps, rir: rir ?? 1, done: false }));
   state.active.focus = firstOpen(e);
   return saveActive();
 }

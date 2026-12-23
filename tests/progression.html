@@ -11,7 +11,7 @@ import { parseCsv, csvKind, weighIns, strongSessions, splitWeighted } from "../j
 import { encrypt, decrypt, deriveKey, stable } from "../js/sync.js";
 import { afterSet, firstOpen } from "../js/rest.js";
 import { carryDown, isUntouched } from "../js/carry.js";
-import { entryLayout } from "../js/workout.js";
+import { entryLayout, addWorkingSet } from "../js/workout.js";
 import { moveItem, toggleLink, moveLinked, removeLinked } from "../js/reorder.js";
 import { loadLibrary } from "../js/library.js";
 import { encryptPush, fromBase64 } from "../js/push.js";
@@ -283,6 +283,13 @@ check("links: moving one exercise out of a superset breaks it", after2("a+ b y",
 check("links: moving an exercise into a superset breaks it", after2("a+ b y", (l) => moveLinked(l, 2, 1)), "a y b");
 check("links: moving past a superset keeps it", after2("y a+ b", (l) => moveLinked(l, 0, 2)), "a+ b y");
 check("links: removing an exercise of a superset breaks it", after2("a+ b y", (l) => removeLinked(l, 1)), "a y");
+const plain = [{ ex: "a" }, { ex: "b" }, { ex: "c" }];
+moveLinked(plain, 0, 2);
+check("links: a list without links gets none", plain, [{ ex: "b" }, { ex: "c" }, { ex: "a" }]);
+
+const mixed = { sets: [{ kg: 40, reps: 8, warmup: true }, { kg: 100, reps: 5 }, { kg: 80, reps: 9, type: "drop" }] };
+addWorkingSet(mixed, ({ kg, reps }) => ({ kg, reps }));
+check("sets: a new working set copies the last one and goes before a finisher", mixed.sets.map((x) => `${x.kg}x${x.reps}`), ["40x8", "100x5", "100x5", "80x9"]);
 
 {
   const library = await loadLibrary();

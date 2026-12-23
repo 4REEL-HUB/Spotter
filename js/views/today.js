@@ -1,7 +1,7 @@
 // Today: the plan of the next training day with each exercise's planned load, and a panel for
 // every other workout to choose from: the days of the active split, the user's templates and an
-// empty workout. Tapping a panel offers Start, Show plan and Edit. Also the template editor,
-// which edits the user's templates and their own versions of built-in days.
+// empty workout. Tapping a panel offers Start, Show plan and Edit. Also the page that edits one of
+// the user's templates or their own version of a built-in day.
 
 import { state, exercise, saveProgram } from "../state.js";
 import { template, splits, activeSplit, rotation, dayPlan, ownTemplate, createTemplate, addTemplateSlot, replaceTemplateSlot,
@@ -9,8 +9,8 @@ import { template, splits, activeSplit, rotation, dayPlan, ownTemplate, createTe
 import { suggestedTemplateId, planFor, startWorkout } from "../workout.js";
 import { sessionsWithin } from "../history.js";
 import { actions, ask, choose, esc, fmtKg, since, modeBadge, icon, linkButton } from "../ui.js";
-import { moveLinked, removeLinked, toggleLink } from "../reorder.js";
-import { openSheet, openSwap, closeSheet } from "./sheet.js";
+import { toggleLink } from "../reorder.js";
+import { editor } from "./editor.js";
 import { starMark } from "./star.js";
 
 export function today() {
@@ -123,41 +123,32 @@ actions["edit-workout"] = async ({ id }) => {
   location.hash = `#template-${id}`;
 };
 
-/** Editor of one of the user's templates: name, exercises with their sets and finishers,
- *  supersets, and order. */
+/** The page that edits one of the user's templates: the exercise editor (see editor.js) with a
+ *  finisher for every exercise and supersets. */
 export function templateView(id) {
   const t = ownTemplate(id);
   if (!t) return { title: "Template", back: "#today", body: `<div class="empty">Template not found</div>` };
-  const rows = t.slots.map((slot, i) => `
-    <div class="tpl-row ${slot.superset || t.slots[i - 1]?.superset ? "superset" : ""}">
-      <div class="row">
-        <button class="grip" data-drag=".tpl-row" data-drag-action="tpl-move" data-id="${id}" aria-label="Drag to reorder">${icon.grip}</button>
-        ${starMark(slot.ex)}
-        <button class="grow ellipsis tpl-name" data-action="tpl-swap" data-id="${id}" data-i="${i}">${esc(exercise(slot.ex)?.name ?? slot.ex)}</button>
-        <button class="icon-btn" data-action="tpl-remove" data-id="${id}" data-i="${i}" aria-label="Remove">✕</button>
-      </div>
-      <div class="row tpl-opts">
-        <div class="mini-stepper">
-          <button data-action="tpl-sets" data-id="${id}" data-i="${i}" data-d="-1" aria-label="Fewer sets">−</button>
-          <span class="num">${slot.sets} sets</span>
-          <button data-action="tpl-sets" data-id="${id}" data-i="${i}" data-d="1" aria-label="More sets">+</button>
-        </div>
-        <button class="chip small ${slot.finisher ? "on" : ""}" data-action="tpl-finisher" data-id="${id}" data-i="${i}">${slot.finisher ? FINISHER_LABEL[slot.finisher] : "No finisher"}</button>
-        <span class="grow"></span>
-        <button class="chip small" data-action="tpl-swap" data-id="${id}" data-i="${i}">Swap</button>
-      </div>
-    </div>${i < t.slots.length - 1 ? linkButton(slot.superset, `data-action="tpl-superset" data-id="${id}" data-i="${i}"`) : ""}`).join("");
   const body = `
-    <div class="field-label">Name</div>
-    <input class="search" value="${esc(t.name)}" data-change="tpl-name" data-id="${id}">
-    <div class="field-label" style="margin-top:16px">Exercises and working sets</div>
-    <div class="list">${rows || `<div class="empty">No exercises yet</div>`}</div>
-    <button class="btn block primary" data-action="tpl-add" data-id="${id}">+ Add exercise</button>
+    ${editor({
+      name: t.name,
+      list: t.slots,
+      edit: (change) => {
+        const own = ownTemplate(id);
+        change(own, own.slots);
+        return saveProgram();
+      },
+      sets: (slot) => slot.sets,
+      step: (slot, d) => { slot.sets = Math.min(10, Math.max(1, slot.sets + d)); },
+      add: addTemplateSlot,
+      replace: replaceTemplateSlot,
+      option: (slot, i) => `<button class="chip small ${slot.finisher ? "on" : ""}" data-action="tpl-finisher" data-id="${id}" data-i="${i}">${FINISHER_LABEL[slot.finisher ?? ""]}</button>`,
+      between: (slot, i) => linkButton(slot.superset, `data-action="tpl-superset" data-id="${id}" data-i="${i}"`),
+    })}
     <button class="btn block" style="margin-top:8px" data-action="start" data-id="${id}" ${state.active ? "disabled" : ""}>Start workout</button>
     ${t.fork
       ? `<button class="btn block" style="margin-top:8px" data-action="tpl-reset" data-id="${id}">Reset to the default ${esc(t.name)}</button>`
       : `<button class="btn block danger" style="margin-top:8px" data-action="tpl-delete" data-id="${id}">Delete template</button>`}`;
-  return { title: t.name, back: "#today", body };
+  return { title: t.name, back: "#today", body, right: `<a class="btn small primary" href="#today">Done</a>` };
 }
 
 actions["pick-day"] = ({ id }) => { state.ui.day = id; };
@@ -182,15 +173,6 @@ actions["new-template"] = async () => {
   state.ui.day = id;
   location.hash = `#template-${id}`;
 };
-actions["tpl-name"] = (d, el) => {
-  ownTemplate(d.id).name = el.value.trim() || "Template";
-  return saveProgram();
-};
-actions["tpl-sets"] = ({ id, i, d }) => {
-  const slot = ownTemplate(id).slots[+i];
-  slot.sets = Math.min(10, Math.max(1, slot.sets + +d));
-  return saveProgram();
-};
 actions["tpl-finisher"] = ({ id, i }) => {
   const slot = ownTemplate(id).slots[+i];
   slot.finisher = FINISHERS[(FINISHERS.indexOf(slot.finisher ?? "") + 1) % FINISHERS.length];
@@ -199,25 +181,6 @@ actions["tpl-finisher"] = ({ id, i }) => {
 actions["tpl-superset"] = ({ id, i }) => {
   toggleLink(ownTemplate(id).slots, +i);
   return saveProgram();
-};
-actions["tpl-move"] = ({ id, from, to }) => {
-  moveLinked(ownTemplate(id).slots, +from, +to);
-  return saveProgram();
-};
-actions["tpl-remove"] = ({ id, i }) => {
-  removeLinked(ownTemplate(id).slots, +i);
-  return saveProgram();
-};
-actions["tpl-add"] = ({ id }) => openSheet({
-  title: "Add exercise", exclude: ownTemplate(id).slots.map((s) => s.ex),
-  pick: async (ex) => { addTemplateSlot(ownTemplate(id), ex); await saveProgram(); closeSheet(); },
-});
-actions["tpl-swap"] = ({ id, i }) => {
-  const t = ownTemplate(id);
-  openSwap(t.slots[+i].ex, t.slots.map((s) => s.ex), (next) => {
-    replaceTemplateSlot(t, +i, next);
-    return saveProgram();
-  });
 };
 actions["tpl-reset"] = async ({ id }) => {
   if (!(await ask("Undo your changes to this training day?", { ok: "Reset" }))) return;

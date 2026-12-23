@@ -15,13 +15,15 @@ export function moveItem(list, from, to) {
 // Superset links in a list of exercises: an item with `superset` set pairs with the next item.
 // A superset is a pair, so an item takes part in at most one link.
 
+const unlink = (item) => { if (item?.superset) item.superset = false; };
+
 /** Link item i with the next item as a superset, or unlink it. Links touching either item are
  *  removed first. */
 export function toggleLink(list, i) {
   const on = !list[i].superset && Boolean(list[i + 1]);
   if (on) {
-    if (list[i - 1]) list[i - 1].superset = false;
-    list[i + 1].superset = false;
+    unlink(list[i - 1]);
+    unlink(list[i + 1]);
   }
   list[i].superset = on;
 }
@@ -37,15 +39,15 @@ export function moveLinked(list, from, to) {
     list[first + 1].superset = false;
     return;
   }
-  if (list[from - 1]?.superset) list[from - 1].superset = false;
-  list[from].superset = false;
+  unlink(list[from - 1]);
+  unlink(list[from]);
   moveItem(list, from, to);
-  if (list[to - 1]) list[to - 1].superset = false;
+  unlink(list[to - 1]);
 }
 
 /** Remove item i, together with the link of the item before it. */
 export function removeLinked(list, i) {
-  if (list[i - 1]?.superset) list[i - 1].superset = false;
+  unlink(list[i - 1]);
   list.splice(i, 1);
 }
 
