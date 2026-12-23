@@ -28,8 +28,8 @@ const daysAgo = (n) => new Date(today.getTime() - n * 86400000);
 const db = { load: "none", increment: 4, equipment: "dumbbell" };
 const barbell = { load: "none", increment: 2.5, equipment: "barbell" };
 const target = { reps: [5, 8], rir: [1, 2] };
-const plan = (ex, sets, gap, nSets = 3, t = target) => planExercise({
-  ex, target: t, nSets, today, bodyweight: 90,
+const plan = (ex, sets, gap, nSets = 3, t = target, suggest = true) => planExercise({
+  ex, target: t, nSets, today, bodyweight: 90, suggest,
   history: sets ? [{ date: daysAgo(gap), sets: sets.map(([kg, reps, rir]) => ({ kg, reps, rir })) }] : [],
 });
 const brief = (p) => ({ mode: p.mode, kg: p.sets.map((s) => s.kg), reps: p.sets.map((s) => s.reps) });
@@ -56,6 +56,8 @@ check("return after 4 weeks: same weight, fewer reps", brief(plan(db, [[68, 8, 1
   { mode: "return", kg: [68, 68, 68], reps: [6, 6, 6] });
 check("return after 10 months: 18% lighter", brief(plan(db, [[68, 8, 1], [68, 8, 1], [68, 8, 1]], 300)),
   { mode: "return", kg: [56, 56, 56], reps: [8, 8, 8] });
+check("without suggestions: last time's sets, also after a break, and its last set again for an extra one",
+  brief(plan(db, [[68, 8, 3], [68, 7, 0], [60, 9, 0]], 300, 4, target, false)), { mode: "same", kg: [68, 68, 60, 60], reps: [8, 7, 9, 9] });
 check("new exercise", brief(plan(db, null, 0)), { mode: "new", kg: [null, null, null], reps: [6, 6, 6] });
 
 const assisted = { load: "subtract", increment: 5, equipment: "machine" };

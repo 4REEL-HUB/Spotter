@@ -19,7 +19,7 @@ export const suggestedTemplateId = () => nextTemplateId(rotation(), state.sessio
 export function planFor(id, nSets) {
   return planExercise({
     ex: exercise(id), target: targetFor(id), history: state.index.get(id) ?? [],
-    nSets, today: new Date(), bodyweight: bodyweight(),
+    nSets, today: new Date(), bodyweight: bodyweight(), suggest: state.settings.suggest,
   });
 }
 
@@ -62,15 +62,15 @@ export const adaptive = () => !template(state.active.template)?.custom;
 /**
  * Set the weights of an entry's open working sets from its plan and its logged sets. Each logged
  * set with RIR adjusts the open sets after it (see nextSetWeight), in order, so logging and
- * undoing sets give the same weights. Open finisher sets follow the last working set. Sets whose
- * weight was edited keep it.
+ * undoing sets give the same weights. With suggestions turned off the open sets keep their plan.
+ * Open finisher sets follow the last working set. Sets whose weight was edited keep it.
  */
 function replan(entry) {
   const ex = exercise(entry.ex);
   const target = targetFor(entry.ex);
   const work = entry.sets.filter((x) => !x.warmup && !x.type);
   for (const s of work) if (!s.done && !s.edited) s.kg = s.planKg ?? s.kg;
-  work.forEach((done, i) => {
+  if (state.settings.suggest) work.forEach((done, i) => {
     if (!done.done) return;
     for (const later of work.slice(i + 1)) {
       if (later.done || later.edited) continue;

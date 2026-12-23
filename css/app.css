@@ -275,11 +275,11 @@ button.link.danger { color: var(--danger); }
 /* Explosion on the check mark of a record (js/explosion.js): the frames of the image run from left to
    right and from top to bottom, and the flash, two thirds down a frame, is centered on the check mark. */
 .boom {
-  position: fixed; z-index: 200; width: 150px; height: 225px; margin: -150px 0 0 -75px; pointer-events: none;
+  position: fixed; z-index: 200; width: 150px; height: 225px; margin: -150px 0 0 -75px;
+  pointer-events: none;   /* a tap during the explosion reaches the check mark */
   background: url("../img/explosion.png") no-repeat 0 0 / 1500px 1125px; image-rendering: pixelated;
   animation: boom-x 0.2s steps(10) 5 forwards, boom-y 1s steps(5) forwards;
 }
-.boom i { position: absolute; left: 48px; top: 123px; width: 54px; height: 54px; pointer-events: auto; touch-action: manipulation; }
 @keyframes boom-x { to { background-position-x: -1500px; } }
 @keyframes boom-y { to { background-position-y: -1125px; } }
 @media (prefers-reduced-motion: reduce) { .boom { background: none; } }

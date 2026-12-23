@@ -53,8 +53,9 @@ export function snapToGrid(fromKg, targetLoad, ex, bodyweight, { round = Math.ro
  * history: earlier sessions with this exercise, oldest first, as {date, sets} with working
  * sets only. target: {reps: [low, high], rir: [low, high]}. bodyweight is in kg.
  * Returns {mode, sets: [{kg, reps}], rir, reason}; kg is null when there is no history.
- * Modes: "new" (no history), "return" (long gap), "up" (heavier), "reps" (same weight, more
- * reps) and "down" (lighter).
+ * Modes: "new" (no history), "same" (last time's weight and reps set by set, when suggest is
+ * false), "return" (long gap), "up" (heavier), "reps" (same weight, more reps) and "down"
+ * (lighter).
  *
  * The plan builds on last time's lead set, the first set at the top load: its weight, reps and
  * RIR estimate strength (Epley, with the RIR counted as reps that could still have been done).
@@ -68,7 +69,7 @@ export function snapToGrid(fromKg, targetLoad, ex, bodyweight, { round = Math.ro
  * in reps from fatigue. An exercise without a load step progresses by one more rep per set,
  * beyond the range.
  */
-export function planExercise({ ex, target, history, nSets, today, bodyweight: bw }) {
+export function planExercise({ ex, target, history, nSets, today, bodyweight: bw, suggest = true }) {
   const [lo, hi] = target.reps;
   const [rirLo, rirHi] = target.rir;
   const mid = Math.floor((lo + hi) / 2);
@@ -82,6 +83,11 @@ export function planExercise({ ex, target, history, nSets, today, bodyweight: bw
 
   // Finisher sets (drop sets, myo-reps) are extra work beyond the plan and do not steer it.
   const logged = last.sets.some((s) => !s.type) ? last.sets.filter((s) => !s.type) : last.sets;
+  if (!suggest) {
+    const repeated = Array.from({ length: nSets }, (_, i) => logged[Math.min(i, logged.length - 1)]);
+    return { mode: "same", sets: repeated.map(({ kg, reps }) => ({ kg, reps })), rir: rirLo, reason: "" };
+  }
+
   const loads = logged.map((s) => effectiveLoad(s.kg, ex, bw));
   const topLoad = Math.max(...loads);
   const top = logged.filter((_, i) => loads[i] >= topLoad - 1e-9);

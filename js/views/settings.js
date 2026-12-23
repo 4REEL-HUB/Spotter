@@ -62,6 +62,11 @@ export function settingsView() {
         `<a class="chip" href="#exercise-${id}">★ ${esc(exercise(id).name)}</a>`).join("") || `<span class="small muted">No favorites</span>`}</div>
     </section>
     <section class="card">
+      <div class="eyebrow">Weight and reps</div>
+      <div class="chips" style="flex-wrap:wrap;margin-top:8px">${[["on", "Suggest progress"], ["off", "Repeat last time"]].map(([v, label]) =>
+        `<button class="chip ${s.suggest === (v === "on") ? "on" : ""}" data-action="suggest" data-v="${v}">${label}</button>`).join("")}</div>
+    </section>
+    <section class="card">
       <div class="eyebrow">Training per category</div>
       <p class="small muted" style="margin:6px 0 2px">An exercise's page in the Library can set its own values.</p>
       ${Object.keys(s.categories).map((c) => `<div class="tv-group"><b>${CATEGORY_LABEL[c]}</b>${trainingRows("category", c)}</div>`).join("")}
@@ -258,6 +263,11 @@ actions.export = async () => {
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
+};
+
+actions.suggest = ({ v }) => {
+  state.settings.suggest = v === "on";
+  return saveSettings();
 };
 
 actions["rest-step"] = ({ key, d }) => {

@@ -8,17 +8,12 @@
 import { state } from "./state.js";
 import { playSound } from "./sounds.js";
 
-/** Blow up a check mark. Until the smoke has cleared, the explosion's <i> covers the check mark, and
- *  every tap on it sets off another explosion. */
+/** Blow up a check mark. */
 export function explode(mark) {
   const { left, top, width, height } = mark.getBoundingClientRect();
-  const blast = () => {
-    const boom = Object.assign(document.createElement("div"), { className: "boom", innerHTML: "<i></i>" });
-    Object.assign(boom.style, { left: `${left + width / 2}px`, top: `${top + height / 2}px` });
-    boom.addEventListener("pointerdown", blast);
-    boom.addEventListener("animationend", () => boom.remove());
-    document.body.append(boom);
-    if (state.settings.sound !== "off") playSound("explosion");
-  };
-  blast();
+  const boom = Object.assign(document.createElement("div"), { className: "boom" });
+  Object.assign(boom.style, { left: `${left + width / 2}px`, top: `${top + height / 2}px` });
+  boom.addEventListener("animationend", () => boom.remove());
+  document.body.append(boom);
+  if (state.settings.sound !== "off") playSound("explosion");
 }

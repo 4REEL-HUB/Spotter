@@ -93,7 +93,7 @@ function card(entry, e) {
         </div>
         <div class="row name-row">${starMark(entry.ex)}<button class="name" data-action="alts" data-e="${e}">${esc(ex.name)} ${icon.down}</button></div>
         <div class="last">${last ? `${ago(last.date)}: ${esc(setsText(last.sets))}` : "No history yet"}</div>
-        <div class="reason mode-${entry.plan.mode}">${esc(entry.plan.reason)}</div>
+        ${entry.plan.reason ? `<div class="reason mode-${entry.plan.mode}">${esc(entry.plan.reason)}</div>` : ""}
         ${changeHint(entry, e, slot)}
       </div>
       ${rows}
