@@ -273,15 +273,15 @@ button.link.danger { color: var(--danger); }
 .note { width: 100%; border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 10px; font-size: 16px; }
 
 /* Explosion on the check mark of a record (js/explosion.js): the frames of the image run from left to
-   right and from top to bottom, and the base of the explosion sits on the check mark. */
+   right and from top to bottom, and the flash, two thirds down a frame, is centered on the check mark. */
 .boom {
-  position: fixed; z-index: 200; width: 300px; height: 300px; transform: translate(-50%, -100%); pointer-events: none;
-  background: url("../img/explosion.png") no-repeat 0 0 / 3000px 1500px; image-rendering: pixelated;
+  position: fixed; z-index: 200; width: 150px; height: 225px; margin: -150px 0 0 -75px; pointer-events: none;
+  background: url("../img/explosion.png") no-repeat 0 0 / 1500px 1125px; image-rendering: pixelated;
   animation: boom-x 0.2s steps(10) 5 forwards, boom-y 1s steps(5) forwards;
 }
-.boom i { position: absolute; left: 50%; bottom: -9px; width: 52px; height: 54px; margin-left: -26px; pointer-events: auto; touch-action: manipulation; }
-@keyframes boom-x { to { background-position-x: -3000px; } }
-@keyframes boom-y { to { background-position-y: -1500px; } }
+.boom i { position: absolute; left: 48px; top: 123px; width: 54px; height: 54px; pointer-events: auto; touch-action: manipulation; }
+@keyframes boom-x { to { background-position-x: -1500px; } }
+@keyframes boom-y { to { background-position-y: -1125px; } }
 @media (prefers-reduced-motion: reduce) { .boom { background: none; } }
 
 /* Rest timer */
