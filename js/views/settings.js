@@ -12,8 +12,8 @@ import { SOUNDS, DEFAULT_SOUND, playSound } from "../sounds.js";
 import { trainingRows } from "./training.js";
 import { alertMode, setAlertMode, pushSupported } from "../push.js";
 
-/** Accent colors; red is the default of the stylesheet (--accent in css/app.css). */
-const ACCENTS = { red: "#d93d42", orange: "#cc420b", blue: "#2f6fe4", green: "#26883f" };
+/** Accent colors; orange is the default of the stylesheet (--accent in css/app.css). */
+const ACCENTS = { orange: "#cc420b", red: "#d93d42", blue: "#2f6fe4", green: "#26883f" };
 const SOUND_CHOICES = { ...Object.fromEntries(Object.entries(SOUNDS).filter(([, s]) => s.label).map(([id, s]) => [id, s.label])), off: "Off" };
 
 /** The sync status of this device: undefined until read, null when sync is off, "unreadable" when
@@ -306,13 +306,13 @@ actions.sound = ({ id }) => {
   return saveSettings();
 };
 
-/** Set the theme and accent color on the root element; the default red needs no override. */
+/** Set the theme and accent color on the root element; the default orange needs no override. */
 export function applyAppearance() {
   const { theme, accent } = state.settings;
   const root = document.documentElement;
   if (theme === "dark" || theme === "light") root.dataset.theme = theme;
   else delete root.dataset.theme;
-  if (accent !== "red" && Object.hasOwn(ACCENTS, accent)) {
+  if (accent !== DEFAULT_SETTINGS.accent && Object.hasOwn(ACCENTS, accent)) {
     root.dataset.accent = accent;
     root.style.setProperty("--accent", ACCENTS[accent]);
   } else {

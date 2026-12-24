@@ -208,7 +208,7 @@ function repTable(entries, e) {
     <div class="eyebrow section-title">Rep records</div>
     <p class="small muted" style="margin:0 4px 6px">Best is the heaviest weight you lifted for at least that many reps. Estimated is the maximum
       for exactly that many reps to failure from your best estimated one-rep max of ${fmtKg(Math.round(r.e1rm.value * 2) / 2)} kg
-      (${fmtKg(r.e1rm.set.kg)} kg × ${r.e1rm.set.reps}, ${when(r.e1rm.date)}). Red rows are where your best has reached the estimate.</p>
+      (${fmtKg(r.e1rm.set.kg)} kg × ${r.e1rm.set.reps}, ${when(r.e1rm.date)}). Highlighted rows are where your best has reached the estimate.</p>
     <div class="list rep-table">
       <div class="small muted"><span class="rep-n">Reps</span><span class="grow">Best</span><span>Estimated</span></div>
       ${rows}</div>`;

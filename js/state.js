@@ -35,7 +35,7 @@ export const CATEGORY_DEFAULTS = {
  *  ACCENTS in views/settings.js and `sound` a key of SOUNDS in sounds.js or "off". With `suggest`
  *  false every set starts with last time's weight and reps (see planExercise). */
 export const DEFAULT_SETTINGS = {
-  suggest: true, restSquatHinge: 150, restSuperset: 45, restWarmup: 60, theme: "dark", accent: "red", sound: DEFAULT_SOUND, bodyweight: 80,
+  suggest: true, restSquatHinge: 150, restSuperset: 45, restWarmup: 60, theme: "dark", accent: "orange", sound: DEFAULT_SOUND, bodyweight: 80,
   categories: { heavy: {}, compound: {}, isolation: {} },
 };
 

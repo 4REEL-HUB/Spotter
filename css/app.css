@@ -1,7 +1,7 @@
-/* Warm neutrals with a red highlight. The red fills buttons and ticks with white text on
-   top; --accent-text is the lighter red used for red text on the page background, --chart the
-   bright red of chart marks, and --tag-fill the fill of muscle tags: a red tint on the light theme,
-   where tags keep dark text, and the full red on the dark one. */
+/* Warm neutrals with an orange highlight. The orange fills buttons and ticks with white text on
+   top; --accent-text is the shade used for orange text on the page background, --chart the shade
+   of chart marks, and --tag-fill the fill of muscle tags: an orange tint on the light theme, where
+   tags keep dark text, and the full orange on the dark one. */
 :root {
   --bg: #faf9f5;
   --nav: #f3f1ea;
@@ -10,10 +10,10 @@
   --line: #e5e2d8;
   --text: #1f1e1d;
   --muted: #6f6d66;
-  --accent: #d93d42;
+  --accent: #cc420b;
   --accent-ink: #ffffff;
-  --accent-text: #c2292e;
-  --chart: #e5484d;
+  --accent-text: #a73609;
+  --chart: #d0511f;
   --tag-fill: color-mix(in srgb, var(--accent) 35%, var(--bg));
   --up: #2b8a3e;
   --down: #b86200;
@@ -26,21 +26,22 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #262624; --nav: #1f1e1d; --surface: #30302e; --surface-2: #3b3b38; --line: #43423e;
-    --text: #f5f4ef; --muted: #a6a39a; --accent-text: #ff7b7e; --chart: #ff6b6f; --tag-fill: var(--accent);
+    --text: #f5f4ef; --muted: #a6a39a; --accent-text: #e39779; --chart: #d6683c; --tag-fill: var(--accent);
     --up: #74d68a; --down: #f2a93b; --return: #7cb8f2; --danger: #f26b6e;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --bg: #262624; --nav: #1f1e1d; --surface: #30302e; --surface-2: #3b3b38; --line: #43423e;
-  --text: #f5f4ef; --muted: #a6a39a; --accent-text: #ff7b7e; --chart: #ff6b6f; --tag-fill: var(--accent);
+  --text: #f5f4ef; --muted: #a6a39a; --accent-text: #e39779; --chart: #d6683c; --tag-fill: var(--accent);
   --up: #74d68a; --down: #f2a93b; --return: #7cb8f2; --danger: #f26b6e;
   color-scheme: dark;
 }
 
-/* Accent colors other than the default red, chosen in Settings. The script sets data-accent and
+/* Accent colors other than the default orange, chosen in Settings. The script sets data-accent and
    --accent (the ACCENTS of views/settings.js) on the root element; the text and chart shades
-   derive from --accent, darker on the light theme and lighter on the dark one. */
+   derive from --accent, darker on the light theme and lighter on the dark one. Red has brighter
+   shades of its own. */
 :root[data-accent] {
   --accent-text: color-mix(in srgb, var(--accent) 82%, black);
   --chart: color-mix(in srgb, var(--accent) 92%, white);
@@ -55,6 +56,11 @@
   --accent-text: color-mix(in srgb, var(--accent) 55%, white);
   --chart: color-mix(in srgb, var(--accent) 80%, white);
 }
+:root[data-accent="red"] { --accent-text: #c2292e; --chart: #e5484d; }
+@media (prefers-color-scheme: dark) {
+  :root[data-accent="red"]:not([data-theme="light"]) { --accent-text: #ff7b7e; --chart: #ff6b6f; }
+}
+:root[data-accent="red"][data-theme="dark"] { --accent-text: #ff7b7e; --chart: #ff6b6f; }
 
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
