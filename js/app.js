@@ -307,7 +307,7 @@ await Promise.all([loadState(), loadDevice()]);
 applyAppearance();
 render();
 updateWakeLock();
-startSound();
+startSound(() => state.active && state.settings.sound !== "off");
 persist();
 startSync();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

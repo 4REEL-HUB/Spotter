@@ -8,7 +8,7 @@ import { cleanSession } from "../history.js";
 import { parseCsv, csvKind, weighIns, strongSessions } from "../strong.js";
 import { connect, disconnect, sync, syncStatus } from "../sync.js";
 import { actions, ask, esc, fmtClock, fmtKg, plural, toast, ago } from "../ui.js";
-import { SOUNDS, DEFAULT_SOUND, playSound } from "../sounds.js";
+import { SOUNDS, DEFAULT_SOUND, playSound, unlock } from "../sounds.js";
 import { trainingRows } from "./training.js";
 import { alertMode, setAlertMode, pushSupported } from "../push.js";
 
@@ -299,9 +299,10 @@ actions.accent = ({ a }) => {
   return saveSettings();
 };
 
-// Choosing a sound plays it, as a preview. The tap that chose it has unlocked the audio.
+// Choosing a sound plays it, as a preview.
 actions.sound = ({ id }) => {
   state.settings.sound = id;
+  if (id !== "off") unlock();
   playSound(id);
   return saveSettings();
 };
