@@ -63,7 +63,8 @@
 :root[data-accent="red"][data-theme="dark"] { --accent-text: #ff7b7e; --chart: #ff6b6f; }
 
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
+/* The app itself keeps the page in place when it changes (see render in js/app.js). */
+html { -webkit-text-size-adjust: 100%; overflow-anchor: none; }
 body {
   margin: 0;
   background: var(--bg);
@@ -80,16 +81,16 @@ body, .num { font-variant-numeric: tabular-nums; }
 .small { font-size: 13px; }
 
 /* Layout */
-#app { max-width: 560px; margin: 0 auto; min-height: 100dvh; }
+#app { max-width: 560px; margin: 0 auto; min-height: 100svh; }
 header.top {
   position: sticky; top: 0; z-index: 5;
   padding: calc(env(safe-area-inset-top) + 10px) 16px 10px;
-  background: color-mix(in srgb, var(--bg) 96%, transparent);
-  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  background: var(--bg);
   display: flex; align-items: center; gap: 12px;
 }
 header.swipe-down, .mini { touch-action: none; -webkit-user-drag: none; }
-header.top.swipe-down { padding-top: calc(env(safe-area-inset-top) + 20px); }
+/* A tap anywhere on it but on its button minimizes; iOS sends such a tap only with this cursor. */
+header.top.swipe-down { padding-top: calc(env(safe-area-inset-top) + 20px); cursor: pointer; }
 header .grabber { position: absolute; top: calc(env(safe-area-inset-top) + 4px); left: 50%; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: var(--line); }
 header.top h1 { font-size: 22px; margin: 0; flex: 1; letter-spacing: -0.01em; }
 header.top .back { font-size: 17px; color: var(--accent-text); padding: 8px 8px 8px 0; text-decoration: none; white-space: nowrap; }
@@ -117,8 +118,7 @@ main.workout { padding-bottom: calc(env(safe-area-inset-bottom) + 120px); }
 nav.tabs {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
   display: flex; justify-content: center;
-  background: color-mix(in srgb, var(--nav) 94%, transparent);
-  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  background: var(--nav);
   border-top: 1px solid var(--line);
   padding-bottom: env(safe-area-inset-bottom);
 }
@@ -138,7 +138,9 @@ nav.tabs svg { width: 24px; height: 24px; }
 .layer { position: fixed; inset: 0; max-width: 560px; margin: 0 auto; overflow: hidden; pointer-events: none; }
 .leaving { z-index: 4; }
 .behind { z-index: 14; background: var(--bg); }
+.behind.low { z-index: 8; }
 .raised { z-index: 15; background: var(--bg); border-radius: 20px 20px 0 0; box-shadow: 0 0 24px rgb(0 0 0 / 0.25); }
+.raised.low { z-index: 9; }
 
 /* Cards and lists */
 .card { background: var(--surface); border-radius: var(--radius); padding: 16px; margin: 12px 0; }
@@ -212,6 +214,9 @@ a.stat { color: inherit; text-decoration: none; }
 .ex-head .name svg { width: 18px; height: 18px; color: var(--accent-text); flex: none; }
 .ex-head .last { font-size: 13px; color: var(--muted); margin-top: 2px; }
 .ex-head .reason { font-size: 13px; margin-top: 4px; }
+/* Going up is green. Going down is part of training, so it is plain text and never a warning. */
+.reason.mode-up, .reason.mode-reps { color: var(--up); }
+.reason.mode-down, .reason.mode-return, .badge.mode-down, .badge.mode-return { color: var(--text); }
 .set {
   position: relative; overflow: hidden; display: grid; grid-template-columns: 48px minmax(0, 0.8fr) 14px minmax(0, 1fr) 62px 52px;
   align-items: center; min-height: 54px; border-top: 1px solid var(--line); background: var(--surface);
@@ -254,13 +259,18 @@ a.btn { text-decoration: none; }
 .set.t-warmup .set-type { color: var(--return); }
 .set.t-drop .set-type, .set.t-myo .set-type, .idx-btn.fin { color: var(--accent-text); }
 .set.next { box-shadow: inset 3px 0 0 var(--accent); }
-/* The split card: its list slides out from under the row at the top while the card grows. The list
-   keeps to the bottom of the space that opens, so the row uncovers it from below. */
-.card.split { padding: 0; overflow: hidden; }
-.split-row { width: 100%; text-align: left; padding: 16px; }
-.split-body { display: flex; flex-direction: column; justify-content: flex-end; height: 0; overflow: hidden; visibility: hidden; }
-.split.open .split-body { height: auto; visibility: visible; }
-.split-body .list { flex: none; margin: 0; border-radius: 0; border-top: 1px solid var(--line); }
+/* A card that folds open: its content slides out from under the row at the top, or the button below
+   it, while the card grows. The content keeps to the bottom of the space that opens, so that it is
+   uncovered from below. */
+.card.fold { padding: 0; overflow: hidden; }
+.fold-row { width: 100%; text-align: left; padding: 16px; }
+.fold-main { padding: 0 16px 16px; }
+.fold-body { display: flex; flex-direction: column; justify-content: flex-end; height: 0; overflow: hidden; visibility: hidden; }
+.fold.open .fold-body { height: auto; visibility: visible; }
+.fold-body > * { flex: none; border-top: 1px solid var(--line); }
+.fold-body .list { margin: 0; border-radius: 0; }
+.plan-list { padding: 6px 16px 16px; }
+.plan-list .btn { margin-top: 6px; }
 .set .idx { font-size: 13px; font-weight: 700; color: var(--muted); text-align: center; }
 .set.warm .idx { color: var(--return); }
 .set.fin .idx { color: var(--accent-text); }
@@ -284,7 +294,7 @@ a.btn { text-decoration: none; }
 .add-set { display: block; width: 100%; padding: 12px 16px; border-top: 1px solid var(--line); text-align: left; font-weight: 650; color: var(--accent-text); }
 .bw-row { display: flex; align-items: center; gap: 10px; margin: 8px 0 4px; padding: 8px 14px; border-radius: 14px; background: var(--surface); }
 .bw-row input { width: 72px; border: 0; border-radius: 10px; padding: 8px; background: var(--surface-2); text-align: center; font-size: 17px; font-weight: 700; }
-.text-actions { margin-top: 10px; }
+.text-actions { margin-top: 16px; }
 button.link { padding: 10px 4px; font-weight: 650; color: var(--accent-text); }
 button.link.danger { color: var(--danger); }
 .sheet.menu .list > button { font-weight: 600; }
@@ -324,6 +334,8 @@ button.link.danger { color: var(--danger); }
 
 /* Sheets. While one is open the page behind it does not scroll, and neither chains from the sheet. */
 body:has(.sheet-bg, .dropdown-bg) { overflow: hidden; }
+.sheet-bg, .dropdown-bg { touch-action: none; }
+.sheet, .dropdown { touch-action: pan-y; }
 .sheet-bg { position: fixed; inset: 0; z-index: 20; background: rgb(0 0 0 / 0.45); display: flex; align-items: flex-end; }
 .sheet {
   width: 100%; max-width: 560px; margin: 0 auto; max-height: 85dvh; overflow-y: auto; overscroll-behavior: contain;
@@ -351,6 +363,32 @@ body:has(.sheet-bg, .dropdown-bg) { overflow: hidden; }
 .search-box .clear { position: absolute; inset: 0 0 0 auto; width: 44px; display: grid; place-items: center; color: var(--muted); }
 .search-box .clear svg { width: 18px; height: 18px; }
 .search-box .search:placeholder-shown + .clear { display: none; }
+
+/* What to add to a workout (js/views/suggest.js) */
+.favorites { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.favorites .btn { flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; min-height: 60px; padding: 8px 14px; text-align: left; line-height: 1.25; background: var(--surface); }
+/* The two edges below the top card stand for the rest of the stack. */
+.deck { display: grid; position: relative; margin-bottom: 24px; }
+.deck::before, .deck::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: -6px; height: 30px; border-radius: var(--radius); background: color-mix(in srgb, var(--surface) 70%, var(--line)); }
+.deck::before { left: 20px; right: 20px; bottom: -12px; background: color-mix(in srgb, var(--surface) 45%, var(--line)); }
+.deck > * { grid-area: 1 / 1; margin: 0; z-index: 1; }
+.favorites .btn:disabled { opacity: 0.5; }
+.deck-card {
+  position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; min-height: 198px; padding: 16px;
+  border-radius: var(--radius); background: var(--surface); touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: grab;
+}
+.deck-card.top { box-shadow: 0 1px 8px rgb(0 0 0 / 0.08); }
+.deck-card h2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; font-size: 18px; line-height: 24px; margin: 4px 0 6px; letter-spacing: -0.01em; }
+.deck-card.done { display: grid; place-items: center; cursor: default; }
+.deck-reset { display: grid; place-items: center; width: 44px; height: 32px; margin: -8px -8px -8px 0; color: var(--accent-text); }
+.deck-reset svg { width: 20px; height: 20px; }
+.deck-card::after { content: ""; position: absolute; inset: 0; border: 3px solid var(--up); border-radius: inherit; opacity: var(--add, 0); pointer-events: none; }
+.deck-card.tossed { position: fixed; z-index: 30; margin: 0; pointer-events: none; }
+.cardio-buttons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.cardio-buttons .btn { padding: 0 8px; }
+.cardio-clock { flex: 1; min-width: 0; padding: 0 6px; margin-left: -6px; border: 0; border-radius: 10px; background: none; font-size: 32px; font-weight: 700; letter-spacing: -0.02em; }
+.cardio-clock:focus { outline: 2px solid var(--accent); }
+.cardio-row { gap: 8px; padding: 4px 16px 16px; }
 
 /* The workout calendar (js/views/calendar.js) */
 .sheet.calendar {
@@ -391,11 +429,14 @@ body:has(.sheet-bg, .dropdown-bg) { overflow: hidden; }
 .chart .grid { stroke: var(--line); stroke-width: 1; }
 .chart .axis { fill: var(--muted); font-size: 10px; }
 .chart .label { fill: var(--text); font-size: 11px; font-weight: 700; }
-.chart .line, .spark .line { fill: none; stroke: var(--chart); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart .line { fill: none; stroke: var(--chart); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .chart .area { fill: color-mix(in srgb, var(--chart) 18%, transparent); }
-.chart .dot, .spark .dot { fill: var(--chart); stroke: var(--surface); stroke-width: 2; }
+.chart .dot { fill: var(--chart); stroke: var(--surface); stroke-width: 2; }
+.chart .best { fill: var(--up); stroke: var(--surface); stroke-width: 1.5; }
 .chart .bar { fill: color-mix(in srgb, var(--chart) 72%, var(--surface)); }
-.chart .bar.now { fill: var(--chart); }
+.chart .bar.now { fill: color-mix(in srgb, var(--chart) 42%, var(--surface)); }
+.chart .now-band { fill: color-mix(in srgb, var(--chart) 12%, var(--surface)); }
+.chart .col:has(.marked) .bar { fill: color-mix(in srgb, var(--chart) 82%, black); }
 .chart .hit { fill: transparent; }
 .chart { touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .chart-box { margin-top: 6px; }
@@ -414,7 +455,6 @@ body:has(.sheet-bg, .dropdown-bg) { overflow: hidden; }
 .legend i.trend { height: 2px; width: 14px; background: var(--chart); vertical-align: 3px; }
 .legend i.bulk { background: color-mix(in srgb, var(--up) 40%, transparent); }
 .legend i.cut { background: color-mix(in srgb, var(--return) 45%, transparent); }
-.spark { width: 100%; height: 32px; display: block; margin-top: 6px; overflow: visible; }
 .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
 .tile { background: var(--surface-2); border-radius: 12px; padding: 10px; text-align: left; min-width: 0; border: 2px solid transparent; }
 .tile.on { border-color: var(--accent); }
@@ -427,6 +467,13 @@ body:has(.sheet-bg, .dropdown-bg) { overflow: hidden; }
 .hm-cell.s2 { background: color-mix(in srgb, var(--chart) 55%, var(--surface-2)); }
 .hm-cell.s3 { background: color-mix(in srgb, var(--chart) 78%, var(--surface-2)); }
 .hm-cell.s4 { background: var(--chart); }
+.hm-col { font-size: 12px; color: var(--muted); text-align: center; }
+.hm-col.now { font-weight: 750; color: var(--text); }
+.heatmap { position: relative; }
+.hm-now { position: absolute; inset: -4px -3px; border: 2px solid var(--text); border-radius: 7px; pointer-events: none; }
+.heatmap.days { margin-top: 14px; }
+/* The week by day has fewer and so wider cells, which keep the height of the others. */
+.heatmap.days .hm-cell { aspect-ratio: auto; height: 18px; }
 .hm-legend { display: flex; align-items: center; gap: 4px; margin-top: 10px; }
 .hm-legend i { width: 12px; height: 12px; display: inline-block; }
 .dropdown-bg { position: fixed; inset: 0; z-index: 25; background: rgb(0 0 0 / 0.25); }
@@ -446,6 +493,15 @@ body:has(.sheet-bg, .dropdown-bg) { overflow: hidden; }
 }
 
 /* Exercise detail */
+.best-lift { display: flex; align-items: baseline; gap: 8px; margin-top: 6px; }
+.best-lift b { font-size: 34px; line-height: 1.15; letter-spacing: -0.03em; }
+.best-lift span { font-size: 17px; color: var(--muted); }
+.best-last { display: flex; justify-content: space-between; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.best-key { white-space: nowrap; }
+.best-key i { display: inline-block; width: 9px; height: 9px; margin-right: 5px; border-radius: 50%; background: var(--up); }
+.best-more { display: inline-block; margin-top: 12px; }
+details.more { margin: 12px 0; }
+details.more > summary { padding: 4px; font-weight: 650; font-size: 14px; color: var(--accent-text); cursor: pointer; }
 .stats.two { grid-template-columns: 1fr 1fr; }
 .stats.two > .stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
 /* A muscle tag is outlined and filled from the left by the share of a set that counts for the
@@ -458,6 +514,7 @@ body:has(.sheet-bg, .dropdown-bg) { overflow: hidden; }
 .rep-table > div { padding-top: 10px !important; padding-bottom: 10px !important; }
 .rep-table .rep-n { width: 40px; font-weight: 700; }
 .rep-table .at-best .rep-n, .rep-table .at-best b { color: var(--accent-text); }
+.stats.three .stat b { font-size: 20px; margin: 2px 0; }
 .stats.two .stat b { font-size: 20px; margin: 2px 0; }
 
 /* History */

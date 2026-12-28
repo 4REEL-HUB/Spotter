@@ -1,5 +1,5 @@
 // The workout calendar: a sheet from the top of the screen with every month since January 2020,
-// which scrolls up and down and opens at the current month. A day with a workout has a check mark.
+// which scrolls up and down and opens with the current month in full. A day with a workout has a check mark.
 // The bar at its foot drags it to any size up to the whole screen, which it keeps until it closes. Let
 // go in motion, it glides on a little; a strong swipe down fills the screen and one up closes the
 // sheet. A tap on the bar or beside the sheet closes it too, and so does letting go near the top.
@@ -54,10 +54,9 @@ export function openCalendar() {
   overlay(bg);
   const sheet = bg.firstElementChild;
   const scroller = bg.querySelector(".sheet-scroll");
-  // The current month fills the sheet as it opens, so that its name is at the top.
-  let room = scroller.clientHeight;
-  scroller.lastElementChild.style.minHeight = `${room}px`;
-  scroller.scrollTop = scroller.lastElementChild.offsetTop - scroller.offsetTop;
+  const resize = (height) => sheet.style.setProperty("--height", `${Math.min(innerHeight, Math.max(CLOSE_BELOW / 2, height))}px`);
+  resize(sheet.offsetHeight - scroller.clientHeight + scroller.lastElementChild.offsetHeight);
+  scroller.scrollTop = scroller.scrollHeight;
 
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const motion = { duration: still ? 0 : 200, easing: "ease-out" };
@@ -77,14 +76,6 @@ export function openCalendar() {
     event.stopPropagation();
     if (event.target === bg || (event.target.closest(".cal-foot") && !stopped)) close();
   });
-  const full = room, opened = sheet.offsetHeight;
-  const resize = (height) => {
-    sheet.style.setProperty("--height", `${Math.min(innerHeight, Math.max(CLOSE_BELOW / 2, height))}px`);
-    // As the sheet grows, the empty space under the current month makes way for the months before it.
-    room = Math.min(room, full - Math.max(0, sheet.offsetHeight - opened));
-    scroller.lastElementChild.style.minHeight = `${Math.max(0, room)}px`;
-  };
-
   let gliding = 0;      // the frame of a glide that is under way, else 0
   let stopped = false;  // whether the last touch of the bar stopped a glide, and so is no tap to close
   const glide = (to, speed) => {

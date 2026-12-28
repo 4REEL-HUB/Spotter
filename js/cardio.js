@@ -1,0 +1,35 @@
+// Cardio in a workout: boxing, padel or anything else, logged in minutes. A workout in progress holds
+// {id, kind, start, end, at} in `cardio`: the clock runs from start (ms since 1970) until end, and `at` is
+// the number of exercises before it in the list. A logged session holds {kind, min}.
+
+export const CARDIO = { boxing: "Boxing", padel: "Padel", cardio: "Cardio" };
+
+/** The minutes of a cardio entry of a workout in progress. */
+export const minutesOf = (c, now = Date.now()) => Math.round(((c.end ?? now) - c.start) / 60000);
+
+/** The exercises and cardio of a workout in progress in one list, as {e} and {c}, their positions. */
+export function mixedList({ exercises, cardio = [] }) {
+  const list = [];
+  for (let e = 0; e <= exercises.length; e++) {
+    cardio.forEach((c, i) => { if (Math.min(c.at ?? 0, exercises.length) === e) list.push({ c: i }); });
+    if (e < exercises.length) list.push({ e });
+  }
+  return list;
+}
+
+/** The minutes of cardio of a logged session. */
+export const sessionCardio = (s) => (s.cardio ?? []).reduce((n, c) => n + c.min, 0);
+
+/** The minutes of cardio at which the heatmaps go a shade darker, for a day and for a week. A week is full
+ *  at the 150 minutes that the World Health Organization advises at least. */
+export const DAY_STEPS = [1, 20, 40, 60];
+export const WEEK_STEPS = [1, 50, 100, 150];
+
+/** The minutes of cardio of the sessions in the last `days` days. */
+export const cardioWithin = (sessions, today, days) => sessions
+  .filter((s) => (today - new Date(s.start)) / 86400000 <= days).reduce((n, s) => n + sessionCardio(s), 0);
+
+/** Cardio from outside the app, or of a workout that ends: known kinds with at least a minute, a day at most. */
+export const cleanCardio = (list) => (Array.isArray(list) ? list : [])
+  .map((c) => ({ kind: c?.kind, min: Math.min(1440, Math.round(Number(c?.min) || 0)) }))
+  .filter((c) => Object.hasOwn(CARDIO, c.kind) && c.min >= 1);

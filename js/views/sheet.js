@@ -20,9 +20,9 @@ export function openSwap(id, exclude, pick) {
 }
 export function closeSheet() {
   if (!current) return;
-  // iOS scrolls the page behind the sheet when the search field gets the keyboard.
-  const { y } = current;
-  requestAnimationFrame(() => window.scrollTo(0, y));
+  // iOS scrolls the page behind the sheet when the search field gets the keyboard. The next render
+  // brings it back.
+  state.ui.restoreY = current.y;
   current = null;
 }
 

@@ -1,17 +1,18 @@
-// Progress: workouts per week, estimated one-rep max per exercise, weekly sets per muscle,
-// weekly volume and recent records.
+// Progress: workouts per week, the best lift per exercise, weekly sets per muscle, weekly
+// volume and recent new bests.
 
 import { state, exercise, bodyweight, weighIns, setWeight, saveProgram } from "../state.js";
 import { favorites } from "../program.js";
-import { weeklyStats, exerciseSeries, weightTrend } from "../history.js";
+import { weeklyStats, weightTrend, weekNumber, trackRecord } from "../history.js";
 import { PHASES } from "../program.js";
 import { openSheet, closeSheet } from "./sheet.js";
 import { MUSCLES, MINOR_MUSCLES } from "../library.js";
-import { lineChart, weightChart, barChart, sparkline, heatmap, compact, rangeStart, rangeChips } from "../charts.js";
-import { actions, esc, fmtDate, fmtKg, plural, toast, icon, RECORD_LABEL } from "../ui.js";
+import { lineChart, weightChart, barChart, heatmap, rangeStart, rangeChips } from "../charts.js";
+import { actions, esc, fmtDate, fmtKg, plural, toast, icon, liftText, liftReps } from "../ui.js";
 import { moveItem } from "../reorder.js";
 import { starMark } from "./star.js";
 import { localIso } from "../workout.js";
+import { cardioWithin, sessionCardio, WEEK_STEPS } from "../cardio.js";
 
 const DAY_MS = 86400000;
 
@@ -20,55 +21,77 @@ export function progressView() {
   const now = new Date();
   const weeks = weeklyStats(state.sessions, state.library, now, 26);
   const thisWeek = weeks.at(-1);
+  const cardio = weeks.map((w, i) => state.sessions.filter((s) => new Date(s.start) >= w.start && new Date(s.start) < (weeks[i + 1]?.start ?? Infinity))
+    .reduce((n, s) => n + sessionCardio(s), 0));
   const avg12 = weeks.slice(-13, -1).reduce((n, w) => n + w.workouts, 0) / 12;
   let streak = 0;
   for (let i = weeks.length - (thisWeek.workouts ? 1 : 2); i >= 0 && weeks[i].workouts; i--) streak++;
-  const recent = [...state.records.entries()].flatMap(([id, list]) => list.map((r) => ({ ...r, session: state.sessions.find((s) => s.id === id) })))
-    .filter((r) => r.session && (now - new Date(r.session.start)) / DAY_MS <= 30);
+  // Bests reached for the first time in the last 30 days, latest first.
+  const recent = [...state.index].flatMap(([id, entries]) => {
+    const ex = exercise(id);
+    if (!ex) return [];
+    const { milestones, measure } = trackRecord(entries, ex);
+    return milestones.slice(1).filter((m) => (now - m.date) / DAY_MS <= 30).map((m) => ({ ...m, ex, measure }));
+  }).sort((a, b) => b.date - a.date);
 
   const weekLabel = (w) => fmtDate(w.start, { day: "numeric", month: "short" });
+  // "Week 53 (28 Dec – 3 Jan)", under the month of its Monday.
+  const weekBar = (w, value, text) => {
+    const sunday = new Date(w.start.getFullYear(), w.start.getMonth(), w.start.getDate() + 6);
+    return { group: fmtDate(w.start, { month: "short" }), value,
+      tip: `Week ${weekNumber(w.start)} (${weekLabel(w)} – ${weekLabel({ start: sunday })}): ${text}` };
+  };
   const body = `
     <div class="stats">
       <div class="stat"><b>${thisWeek.workouts}</b><span>${thisWeek.workouts === 1 ? "workout" : "workouts"} this week, avg ${avg12.toFixed(1)}</span></div>
       <div class="stat"><b>${streak}</b><span>${streak === 1 ? "week" : "weeks"} in a row with a workout</span></div>
-      <div class="stat"><b>${recent.length}</b><span>records in the last 30 days</span></div>
+      <div class="stat"><b>${recent.length}</b><span>new ${recent.length === 1 ? "best" : "bests"} in the last 30 days</span></div>
     </div>
 
     <section class="card">
       <div class="eyebrow">Workouts per week</div>
-      ${barChart(weeks.map((w) => ({ label: weekLabel(w), value: w.workouts, tip: `Week of ${weekLabel(w)}: ${plural(w.workouts, "workout")}` })))}
+      ${barChart(weeks.map((w) => weekBar(w, w.workouts, plural(w.workouts, "workout"))))}
     </section>
 
     ${strengthSection(now)}
+
+    <section class="card">
+      <div class="eyebrow">Cardio minutes per week</div>
+      <p class="small muted" style="margin:4px 0 6px">${cardioWithin(state.sessions, now, 30)} min in the last 30 days</p>
+      ${barChart(weeks.map((w, i) => weekBar(w, cardio[i], `${cardio[i]} min`)))}
+    </section>
 
     ${bodyweightCard(now)}
 
     <section class="card">
       <div class="eyebrow">Weekly sets per muscle</div>
-      <p class="small muted" style="margin:4px 0 10px">Secondary muscles count half.</p>
-      ${heatmap([...MUSCLES, ...MINOR_MUSCLES].map((m) => ({
+      <p class="small muted" style="margin:4px 0 10px">The last 12 weeks, one column per week. The last column is this week. Secondary muscles count half.</p>
+      ${heatmap([...[...MUSCLES, ...MINOR_MUSCLES].map((m) => ({
         label: m,
         cells: weeks.slice(-12).map((w) => {
           const v = w.muscles.get(m) ?? 0;
           return { value: v, tip: `${m}, week of ${weekLabel(w)}: ${fmtKg(v)} sets` };
         }),
-      })))}
-      <div class="hm-legend small muted"><span>0</span><i class="hm-cell s1"></i><i class="hm-cell s2"></i><i class="hm-cell s3"></i><i class="hm-cell s4"></i><span>10+ sets</span></div>
+      })), { label: "Cardio", steps: WEEK_STEPS, cells: weeks.slice(-12).map((w, i) => {
+        const v = cardio.slice(-12)[i];
+        return { value: v, tip: `Cardio, week of ${weekLabel(w)}: ${v} min` };
+      }) }])}
+      <div class="hm-legend small muted"><span>0</span><i class="hm-cell s1"></i><i class="hm-cell s2"></i><i class="hm-cell s3"></i><i class="hm-cell s4"></i><span>10+ sets or 150+ min</span></div>
     </section>
 
     <section class="card">
       <div class="eyebrow">Weekly volume</div>
       <p class="small muted" style="margin:4px 0 6px">Weight × reps of all working sets, in kg</p>
-      ${barChart(weeks.map((w) => ({ label: weekLabel(w), value: w.volume, tip: `Week of ${weekLabel(w)}: ${Math.round(w.volume).toLocaleString()} kg` })))}
+      ${barChart(weeks.map((w) => weekBar(w, w.volume, `${Math.round(w.volume).toLocaleString()} kg`)))}
     </section>
 
-    <div class="eyebrow section-title">Records in the last 30 days</div>
-    ${recent.length ? `<div class="list">${recent.reverse().slice(0, 20).map((r) => `
-      <a href="#session-${encodeURIComponent(r.session.id)}">
-        <div class="grow"><div class="title ellipsis">${esc(exercise(r.ex)?.name ?? r.ex)}</div>
-          <div class="small muted">${RECORD_LABEL[r.kind]} · ${fmtDate(new Date(r.session.start))}</div></div>
-        <b class="num">${r.kind === "volume" ? compact(r.value) : fmtKg(Math.round(r.value * 10) / 10)} kg</b>
-      </a>`).join("")}</div>` : `<div class="empty small">No records in the last 30 days</div>`}`;
+    <div class="eyebrow section-title">New bests in the last 30 days</div>
+    ${recent.length ? `<div class="list">${recent.slice(0, 20).map((m) => `
+      <a href="#session-${encodeURIComponent(m.sessionId)}">
+        <div class="grow"><div class="title ellipsis">${esc(m.ex.name)}</div>
+          <div class="small muted">${[liftReps(m.set.reps, m.measure), fmtDate(m.date)].filter(Boolean).join(" · ")}</div></div>
+        <b class="num" style="white-space:nowrap">${liftText(m.value, m.measure, m.ex)}</b>
+      </a>`).join("")}</div>` : `<div class="empty small">No new bests in the last 30 days</div>`}`;
   return { title: "Progress", tab: "progress", body };
 }
 
@@ -88,33 +111,33 @@ function strengthSection(now) {
   if (!tracked.length) return "";
   const pick = tracked.includes(state.ui.progressEx) ? state.ui.progressEx : tracked[0];
   const range = state.ui.progressRange ?? "1Y";
-  const series = (id) => exerciseSeries(state.index.get(id), exercise(id), bodyweight());
+  const day = (d, year) => fmtDate(d, { day: "numeric", month: "short", ...(year ? { year: "numeric" } : {}) });
   const tiles = tracked.map((id) => {
-    const s = series(id);
-    const last = s.at(-1);
-    const before = s.findLast((p) => (now - p.date) / DAY_MS >= 91);
-    const change = before ? Math.round((last.e1rm / before.e1rm - 1) * 100) : null;
+    const { best, measure, milestones } = trackRecord(state.index.get(id), exercise(id));
+    if (!best) return "";
+    const fresh = milestones.length > 1 && (now - best.date) / DAY_MS <= 30;
+    const old = best.date.getFullYear() !== now.getFullYear();
     return `
       <button class="tile ${id === pick ? "on" : ""}" data-action="progress-ex" data-id="${id}">
         <div class="small ellipsis tile-name">${starMark(id)} ${esc(exercise(id).name)}</div>
-        <div class="row" style="gap:6px;align-items:baseline"><b class="tile-value">${fmtKg(Math.round(last.e1rm))}</b><span class="small muted">kg</span>
-          ${change == null ? "" : `<span class="small ${change > 0 ? "mode-up" : change < 0 ? "mode-down" : "muted"}">${change > 0 ? "+" : ""}${change}% 3 mo</span>`}</div>
-        ${sparkline(s.slice(-12).map((p) => p.e1rm))}
+        <div class="row" style="gap:6px;align-items:baseline"><b class="tile-value grow num">${liftText(best.value, measure, exercise(id))}</b>${fresh ? `<b class="small mode-up">New</b>` : ""}</div>
+        <div class="small muted ellipsis">${[liftReps(best.set.reps, measure), day(best.date, old)].filter(Boolean).join(" · ")}</div>
       </button>`;
   }).join("");
   const from = rangeStart(range, now);
-  const points = series(pick).filter((p) => !from || p.date >= from)
-    .map((p) => ({ date: p.date, value: p.e1rm, tip: `${fmtDate(p.date)}: ${fmtKg(Math.round(p.e1rm * 10) / 10)} kg` }));
+  const { sessions, measure } = trackRecord(state.index.get(pick), exercise(pick));
+  const points = sessions.filter((p) => !from || p.date >= from)
+    .map((p) => ({ ...p, tip: `${day(p.date, true)}${p.isNew && p !== sessions[0] ? ", new best" : ""}: ${liftText(p.value, measure, exercise(pick))}${liftReps(1, measure) ? ` × ${p.set.reps}` : ""}` }));
   return `
     <section class="card">
-      <div class="row"><div class="eyebrow grow">Estimated one-rep max</div><a class="small link-text" href="#tracked">Edit ›</a></div>
+      <div class="row"><div class="eyebrow grow">Your best lifts</div><a class="small link-text" href="#tracked">Edit ›</a></div>
       <div class="tiles">${tiles}</div>
-      <div class="row" style="margin-top:12px">
-        <b class="grow ellipsis">${starMark(pick)} ${esc(exercise(pick).name)}</b>
-        <div class="chips">${rangeChips("progress-range", range)}</div>
-      </div>
+      <div class="row" style="margin-top:14px"><b class="grow ellipsis">${starMark(pick)} ${esc(exercise(pick).name)}</b>
+        <span class="small muted best-key"><i></i>New best</span></div>
+      <div class="small muted">Best set of each workout</div>
       ${lineChart(points, { from: from && points.length ? from : null })}
-      <a class="small" href="#exercise-${pick}" style="color:var(--accent-text)">Records and history ›</a>
+      <div class="chips">${rangeChips("progress-range", range)}</div>
+      <a class="small link-text best-more" href="#exercise-${pick}">Full track record ›</a>
     </section>`;
 }
 
@@ -191,7 +214,7 @@ export function bodyView() {
   return { title: "Bodyweight", back: "#progress", body };
 }
 
-/** The exercises of the one-rep-max dashboard: reorder, remove, add, or return to the automatic choice. */
+/** The exercises whose best lifts the dashboard shows: reorder, remove, add, or return to the automatic choice. */
 export function trackedView() {
   const list = chosenTracked();
   const own = Boolean(state.program.tracked);

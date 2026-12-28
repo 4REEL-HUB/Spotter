@@ -8,9 +8,12 @@ import { SET_TYPES, SET_TYPE_LABEL } from "../program.js";
 import { isWorking, workingSets, addWorkingSet } from "../workout.js";
 import { editor } from "./editor.js";
 import { starMark } from "./star.js";
+import { CARDIO, sessionCardio } from "../cardio.js";
 import "./calendar.js";
 
 const PAGE = 30;
+/** The cardio of a session, one line each. */
+const cardioLines = (s, cls) => (s.cardio ?? []).map((c) => `<div class="${cls}"><span>${CARDIO[c.kind]}</span><span class="num muted">${c.min} min</span></div>`).join("");
 /** "W", "D" or "M" for warm-ups, drop sets and myo-reps mini-sets; working sets are numbered. */
 const setLabel = (x) => (x.warmup ? "W" : x.type === "drop" ? "D" : x.type === "myo" ? "M" : null);
 const time = (d) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -44,14 +47,15 @@ export function historyView() {
         <span class="num muted">${esc(setText(ex && bestSet(work, ex, bodyweight()), ex))}</span></div>`;
     }).join("");
     parts.push(`
-      <a class="card hist" href="#session-${encodeURIComponent(s.id)}">
+      <a class="card hist" data-key="${esc(s.id)}" href="#session-${encodeURIComponent(s.id)}">
         <div class="row">
           <div class="grow"><b>${esc(s.name)}</b>
             <div class="small muted">${fmtDate(date)} · ${time(date)}${s.durationMin ? ` · ${s.durationMin} min` : ""}</div></div>
           ${prs ? `<span class="pr-badge">${plural(prs, "PR")}</span>` : ""}
         </div>
-        <div class="small muted hist-meta">${plural(setCount(sets), "working set")} · ${Math.round(volumeOf(sets)).toLocaleString()} kg</div>
-        ${lines}
+        <div class="small muted hist-meta">${[...(s.exercises.length ? [plural(setCount(sets), "working set"), `${Math.round(volumeOf(sets)).toLocaleString()} kg`] : []),
+          ...(sessionCardio(s) ? [`${sessionCardio(s)} min of cardio`] : [])].join(" · ")}</div>
+        ${lines}${cardioLines(s, "hist-line")}
       </a>`);
   }
   const more = state.sessions.length > shown.length ? `<button class="btn block" data-action="more-history">Show more</button>` : "";
@@ -79,6 +83,7 @@ export function summaryView(id) {
         <div class="stat"><b class="num">${Math.round(volumeOf(work)).toLocaleString()}</b><span>kg volume</span></div>
       </div>
       ${prs.length ? `<section class="card"><div class="eyebrow">${plural(prs.length, "personal record")}</div>${lines}</section>` : ""}
+      ${s.cardio ? `<section class="card"><div class="eyebrow">Cardio</div>${cardioLines(s, "plan-row")}</section>` : ""}
       <a class="btn block primary" href="#today">Done</a>
       <a class="btn block" style="margin-top:8px" href="#session-${encodeURIComponent(id)}">View workout</a>`,
   };
@@ -86,10 +91,10 @@ export function summaryView(id) {
 
 export function sessionView(id) {
   const s = state.sessions.find((x) => x.id === id);
-  if (!s) return { title: "Workout", back: "#history", body: `<div class="empty">Workout not found</div>` };
+  if (!s) return { title: "Workout", back: "#history", within: "log", body: `<div class="empty">Workout not found</div>` };
   const editing = state.ui.editing === id;
   return {
-    title: s.name, back: "#history", body: editing ? editBody(s) : viewBody(s),
+    title: s.name, back: "#history", within: "log", body: editing ? editBody(s) : viewBody(s),
     right: `<button class="btn small ${editing ? "primary" : ""}" data-action="s-edit" data-id="${esc(id)}">${editing ? "Done" : "Edit"}</button>`,
   };
 }
@@ -106,6 +111,7 @@ function viewBody(s) {
       <div class="stat"><b class="num">${Math.round(volumeOf(work)).toLocaleString()}</b><span>kg volume</span></div>
     </div>
     ${prs.length ? `<div class="pr-strip">${plural(prs.length, "personal record")}</div>` : ""}
+    ${s.cardio ? `<section class="card"><div class="eyebrow">Cardio</div>${cardioLines(s, "plan-row")}</section>` : ""}
     ${s.exercises.map((e) => viewCard(e, prs)).join("")}`;
 }
 
@@ -124,6 +130,7 @@ const editBody = (s) => `
       <div class="fields" style="margin-top:4px">
         <div><div class="field-label">Start</div><input class="search" type="datetime-local" value="${s.start.slice(0, 16)}" data-change="s-field" data-f="start"></div>
         <div><div class="field-label">Minutes</div><input class="search num" inputmode="numeric" value="${s.durationMin ?? ""}" data-change="s-field" data-f="durationMin"></div>
+        ${(s.cardio ?? []).map((c, i) => `<div><div class="field-label">${CARDIO[c.kind]}, minutes</div><input class="search num" inputmode="numeric" value="${c.min}" data-change="s-cardio" data-i="${i}"></div>`).join("")}
       </div>`,
     rows: setRows,
   })}
@@ -186,6 +193,12 @@ actions["s-field"] = ({ f }, el) => edit((s) => {
   if (f === "start" && el.value) s.start = `${el.value}:00`.slice(0, 19);
   if (f === "durationMin") s.durationMin = Number.parseInt(el.value, 10) || null;
 });
+// Cardio without minutes is removed.
+actions["s-cardio"] = ({ i }, el) => edit((s) => {
+  s.cardio[+i].min = Math.min(1440, Number.parseInt(el.value, 10) || 0);
+  s.cardio = s.cardio.filter((c) => c.min >= 1);
+  if (!s.cardio.length) delete s.cardio;
+});
 actions["s-set"] = ({ e, s: i, f }, el) => edit((s) => {
   const set = s.exercises[+e].sets[+i];
   const v = parseFloat(el.value.replace(",", "."));
@@ -215,4 +228,5 @@ actions["delete-session"] = async ({ id }) => {
   state.ui.editing = null;
   toast(`Deleted, ${plural(state.sessions.length, "workout")} left`);
   location.hash = "#history";
+  return "keep";
 };

@@ -15,6 +15,8 @@ import { sheetHtml } from "./views/sheet.js";
 import { needsTap, playSound, startSound } from "./sounds.js";
 import { beginReorder } from "./reorder.js";
 import { onPull, FLICK } from "./pull.js";
+import { patch } from "./patch.js";
+import { tickCardio } from "./views/cardio.js";
 import { loadDevice, restChanged } from "./push.js";
 
 const root = document.getElementById("app");
@@ -79,13 +81,13 @@ function route() {
   }
 }
 
-/** The HTML of a page: its header and content, the tabs, and the mini bar or rest timer of a workout. */
+/** The HTML of a page, which is one of the tabs (`tab`) or belongs to one (`within`): its header and content, the tabs, and the mini bar or rest timer of a workout. */
 function layout(view, workout) {
   const nav = workout ? "" : `<nav class="tabs">${TABS.map(([tab, href, label]) =>
-    `<a href="${href}" class="${view.tab === tab ? "on" : ""}">${icon[tab]}${label}</a>`).join("")}</nav>`;
+    `<a href="${href}" class="${(view.tab ?? view.within) === tab ? "on" : ""}">${icon[tab]}${label}</a>`).join("")}</nav>`;
   return `
-    <header class="top ${workout ? "swipe-down" : ""}">
-      ${workout ? `<div class="grabber" aria-hidden="true"></div>` : ""}
+    <header class="top ${workout ? "swipe-down" : ""}" ${workout ? `data-action="minimize"` : ""}>
+      ${workout ? `<button class="grabber" data-action="minimize" aria-label="Minimize workout"></button>` : ""}
       ${view.back ? `<a class="back" href="${esc(trail.at(-1)?.hash ?? view.back)}">‹ Back</a>` : ""}
       <h1 class="ellipsis">${esc(view.title)}</h1>${view.right ?? (view.tab ? settingsLink() : "")}
     </header>
@@ -95,13 +97,36 @@ function layout(view, workout) {
     ${workout ? timerHtml() : ""}`;
 }
 
-export function render() {
+// The page that is drawn. Drawn again, it changes only where it differs, and the element that was
+// touched stays where it is on the screen, whatever came or went above it.
+let drawn = null;
+
+/** Draw the page. `touched` is the element whose action changed it. */
+export function render(touched = null) {
   const view = route();
   if (view.tab) trail.length = 0;
   const workout = location.hash === "#workout";
   document.querySelector(".tip")?.remove();
   root.classList.toggle("has-mini", Boolean(state.active) && !workout);
-  root.innerHTML = layout(view, workout) + sheetHtml();
+  const html = layout(view, workout) + sheetHtml();
+  if (drawn !== location.hash || !root.querySelector("main")) root.innerHTML = html;
+  else {
+    const { restoreY } = state.ui;
+    const base = restoreY ?? scrollY;
+    const own = touched?.isConnected && !touched.closest(".sheet-bg") ? touched.closest("[data-stay]") ?? touched : null;
+    const top = (el) => el.getBoundingClientRect().top + scrollY;
+    // When the part that was touched goes, the next one that stays takes its place.
+    const anchors = own?.closest("header, nav, .mini, .timer, .fold-body") ? []
+      : [...new Set([own, ...root.querySelectorAll("[data-stay]")])].filter(Boolean).map((el) => ({ el, top: top(el) }));
+    patch(root, html);
+    const anchor = anchors.find(({ el }) => el.isConnected);
+    const y = base + (anchor ? top(anchor.el) - anchor.top : 0);
+    if (Math.abs(y - scrollY) >= 1) window.scrollTo(0, y);
+    // iOS scrolls the page behind a sheet for the keyboard, and once more as the keyboard goes.
+    if (restoreY != null) requestAnimationFrame(() => window.scrollTo(0, y));
+  }
+  delete state.ui.restoreY;
+  drawn = location.hash;
   tick();
   drawAhead();
 }
@@ -123,9 +148,9 @@ function layer(name, page, y) {
  *  which is then drawn anew. */
 const takePage = (name, parts = ":not(.sheet-bg)") => layer(name, [...root.children].filter((el) => el.matches(parts)), scrollY);
 
-/** A layer with a copy of the page on the screen. */
-function copyPage(name, y = scrollY) {
-  return layer(name, [...root.children].filter((el) => !el.matches(".sheet-bg")).map((el) => {
+/** A layer with a copy of the page on the screen, or of the parts of it that match `parts`. */
+function copyPage(name, y = scrollY, parts = ":not(.sheet-bg)") {
+  return layer(name, [...root.children].filter((el) => el.matches(parts)).map((el) => {
     const copy = el.cloneNode(true);
     const values = el.querySelectorAll("input");
     copy.querySelectorAll("input").forEach((input, i) => { input.value = values[i].value; });
@@ -146,19 +171,22 @@ function slide(old, side) {
 
 // The workout screen lies over the page behind it like a sheet: it comes up when it opens, and folds
 // down into the mini bar when it is minimized or pulled down by its header. A copy of it moves, in a
-// layer over the app, so that the screen itself can be used at once.
+// layer over the app, so that the screen itself can be used at once. A workout of the History comes up
+// from it and folds down into it in the same way, below the tabs, which stay in place.
 const FOLD = { duration: 150, easing: "ease-out" };
 const DOWN = "translateY(100%)";
 let pulled = null;  // while the workout is pulled down: its copy, and the page shown behind it
 
-/** Raise the workout screen, which is drawn, over a copy of the page before it. */
-function raise(behind, y) {
-  const sheet = copyPage("raised", y);
+const PAGE = "header, main";
+
+/** Raise the page that is drawn over the page before it; `low` is below the tabs. */
+function raise(behind, y, low) {
+  const sheet = low ? copyPage("raised low", y, PAGE) : copyPage("raised", y);
   document.body.append(behind, sheet);
   sheet.animate([{ transform: DOWN }, { transform: "none" }], FOLD).finished.catch(() => {}).then(() => { sheet.remove(); behind.remove(); });
 }
 
-/** Fold a copy of the workout screen down, from where it is, over the page that is drawn. */
+/** Fold the page before down, from where it is, over the page that is drawn. */
 function fold(sheet) {
   document.body.append(sheet);
   sheet.animate([{}, { transform: DOWN }], { ...FOLD, fill: "forwards" }).finished.catch(() => {}).then(() => sheet.remove());
@@ -204,7 +232,7 @@ async function dispatch(name, el, event) {
   outdated();
   const result = await handler({ ...el.dataset }, el, event);
   outdated();
-  if (result !== "keep") render();
+  if (result !== "keep") render(el);
   else drawAhead();
 }
 
@@ -242,8 +270,8 @@ document.addEventListener("pointerup", (event) => {
 // address only after that, so the page changes here.
 let opened = false;
 document.addEventListener("pointerdown", (event) => {
-  const tab = event.target.closest("nav.tabs a:not(.on)");
-  opened = Boolean(tab) && event.isPrimary && event.button === 0;
+  const tab = event.target.closest("nav.tabs a");
+  opened = Boolean(tab) && tab.hash !== shown && event.isPrimary && event.button === 0;
   if (!opened) return;
   location.hash = tab.hash;
   changePage();
@@ -264,7 +292,7 @@ document.addEventListener("click", (event) => {
   }
   closeSwipes();
   // A tap on the tab that is already open scrolls its page to the top.
-  if (event.target.closest("nav.tabs a.on")) {
+  if (event.target.closest("nav.tabs a")?.hash === shown) {
     event.preventDefault();
     return window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -297,10 +325,6 @@ document.addEventListener("touchmove", (event) => {
   const field = document.activeElement;
   if (field?.matches(".search-box .search") && event.target.closest?.("#sheet-list, #lib-list")) field.blur();
 }, { passive: true });
-// While a dialog, sheet or dropdown is open, its backdrop does not scroll the page behind it.
-document.addEventListener("touchmove", (event) => {
-  if (event.target.matches?.(".sheet-bg, .dropdown-bg")) event.preventDefault();
-}, { passive: false });
 // Data from another device arrived; redraw unless the user is typing, dragging, choosing from a sheet
 // or in a workout.
 window.addEventListener("spotter-synced", () => {
@@ -319,7 +343,9 @@ function changePage() {
   if (from === to) return;
   shown = to;
   // Leaving a page cancels the sheet, dialog or dropdown that is open on it.
-  document.querySelectorAll(".sheet-bg, .dropdown-bg").forEach((bg) => bg.click());
+  const sheets = document.querySelectorAll(".sheet-bg, .dropdown-bg");
+  sheets.forEach((bg) => bg.click());
+  delete state.ui.restoreY;
   const back = trail.at(-1)?.hash === to ? trail.pop() : null;
   if (!back) trail.push({ hash: from, y: scrollY });
   const side = Math.sign(tabOf(to) - tabOf(from));
@@ -329,19 +355,23 @@ function changePage() {
   pulled = null;
   document.querySelectorAll(".layer").forEach((el) => el !== held?.sheet && el !== held?.behind && el.remove());
   // An exercise's page opens from the workout and leads back to it, without a move of the sheet.
-  const opens = moves && to === "#workout" && !from.startsWith("#exercise-") ? takePage("behind") : null;
-  const folds = from === "#workout" && to === "#today" && state.active && moves ? held?.sheet ?? takePage("raised") : null;
-  const slides = side && moves ? takePage("leaving", "header, main") : null;
+  const logged = (page, other) => moves && page.startsWith("#session-") && other === "#history";
+  const low = logged(to, from);
+  const opens = low ? takePage("behind low", PAGE)
+    : moves && to === "#workout" && !from.startsWith("#exercise-") ? takePage("behind") : null;
+  const folds = logged(from, to) ? takePage("raised low", PAGE)
+    : moves && from === "#workout" && to === "#today" && state.active ? held?.sheet ?? takePage("raised") : null;
+  const slides = side && moves ? takePage("leaving", PAGE) : null;
   render();
-  if (opens) raise(opens, back?.y ?? 0);
+  if (opens) raise(opens, back?.y ?? 0, low);
   if (folds) fold(folds);
   else held?.sheet.remove();
   if (slides) slide(slides, side);
-  // In a frame of its own, after the one in which a closing sheet restores the scroll position.
-  requestAnimationFrame(() => {
-    window.scrollTo(0, back?.y ?? 0);
-    held?.behind.remove();
-  });
+  const place = () => window.scrollTo(0, back?.y ?? 0);
+  place();
+  // Once more after the keyboard of a sheet that closed.
+  if (sheets.length) requestAnimationFrame(place);
+  requestAnimationFrame(() => held?.behind.remove());
 }
 window.addEventListener("hashchange", changePage);
 
@@ -405,8 +435,9 @@ function tick() {
   const clock = fmtClock((Date.now() - new Date(a.start)) / 1000);
   for (const id of ["elapsed", "mini-elapsed"]) {
     const el = document.getElementById(id);
-    if (el) el.textContent = clock;
+    if (el && el.textContent !== clock) el.textContent = clock;
   }
+  tickCardio();
   const rest = a.rest;
   if (!rest) return;
   const left = (rest.endsAt - Date.now()) / 1000;

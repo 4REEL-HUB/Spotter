@@ -1,6 +1,7 @@
 // Queries on the training log. Sessions are kept sorted by start time, and only working sets
 // (sets not marked as warm-ups) count toward records, volume and weekly sets.
 
+import { cleanCardio } from "./cardio.js";
 import { e1rm, effectiveLoad, RETURN_AFTER_DAYS, daysBetween } from "./progression.js";
 
 const DAY_MS = 86400000;
@@ -35,10 +36,11 @@ export function cleanSession(s) {
       ...(num(x?.sec) ? { sec: num(x.sec) } : {}), ...(num(x?.dist) ? { dist: num(x.dist) } : {}),
     })),
   }));
+  const cardio = cleanCardio(s.cardio);
   return {
     id: s.id, start: s.start, name: text(s.name, 80) || "Workout", template: ID.test(s.template) ? s.template : null,
     durationMin: num(s.durationMin) || null, source: s.source === "strong" ? "strong" : "app",
-    ...(num(s.editedAt) ? { editedAt: num(s.editedAt) } : {}), exercises,
+    ...(num(s.editedAt) ? { editedAt: num(s.editedAt) } : {}), ...(cardio.length ? { cardio } : {}), exercises,
   };
 }
 
@@ -117,6 +119,47 @@ export function records(entries, ex, bodyweight) {
     }
   }
   return out;
+}
+
+/**
+ * What an exercise's track record goes by: its weight ("kg"), less assistance ("help"), or, without
+ * weights, its reps ("reps") or seconds ("sec").
+ */
+export function measureOf(entries, ex) {
+  if (ex.load === "subtract") return "help";
+  const sets = entries.flatMap((e) => e.sets);
+  if (sets.some((s) => s.kg > 0 && s.reps > 0)) return "kg";
+  return sets.some((s) => s.reps > 0) ? "reps" : "sec";
+}
+
+/**
+ * The track record of an exercise, from what was really lifted, without estimates.
+ * `sessions`: per session its best set and that set's value; the best set is the heaviest, and of
+ * equally heavy ones the one with the most reps. `isNew` marks a value never reached before.
+ * `milestones`: every such value when it was reached first, with its step from the one before (`gain`)
+ * and, when more reps followed at it later, the most of them (`most`). Both are oldest first.
+ */
+export function trackRecord(entries, ex) {
+  const measure = measureOf(entries, ex);
+  const valueOf = (s) => (measure === "reps" ? s.reps : measure === "sec" ? s.sec ?? 0 : s.kg ?? 0);
+  const score = (s) => (measure === "help" ? -valueOf(s) : valueOf(s));
+  const sessions = [], milestones = [];
+  for (const { date, sessionId, sets } of entries) {
+    const set = sets.filter((s) => (measure === "sec" ? s.sec > 0 : s.reps > 0))
+      .reduce((a, b) => (!a || score(b) > score(a) || (score(b) === score(a) && b.reps > a.reps) ? b : a), null);
+    if (!set) continue;
+    const top = milestones.at(-1);
+    const isNew = !top || score(set) > score(top.set) + 1e-9;
+    const point = { date, sessionId, set, value: valueOf(set), isNew };
+    sessions.push(point);
+    if (isNew) milestones.push({ ...point, gain: top ? Math.abs(point.value - top.value) : 0, most: null });
+    if (measure !== "kg" && measure !== "help") continue;
+    for (const m of milestones) {
+      const reps = Math.max(0, ...sets.filter((s) => (s.kg ?? 0) === m.value).map((s) => s.reps));
+      if (reps > (m.most?.reps ?? m.set.reps)) m.most = { reps, date };
+    }
+  }
+  return { measure, sessions, milestones, best: milestones.at(-1) ?? null };
 }
 
 /**
@@ -236,6 +279,13 @@ export function weightTrend(list) {
 /** Monday 00:00 of the week holding a date. */
 export function weekStart(d) {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7));
+}
+
+/** The number of the week that starts on a Monday, as calendars in Europe count them (ISO 8601): the
+ *  week with the year's first Thursday is week 1. */
+export function weekNumber(monday) {
+  const thursday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 3);
+  return 1 + Math.floor(daysBetween(new Date(thursday.getFullYear(), 0, 1), thursday) / 7);
 }
 
 /** The last n weeks, oldest first, each with its workouts, working sets, volume and sets per muscle. */

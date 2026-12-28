@@ -35,6 +35,16 @@ export const fmtDate = (d, opts = { weekday: "short", day: "numeric", month: "sh
 export const fmtClock = (s) => `${s < 0 ? "+" : ""}${Math.floor(Math.abs(s) / 60)}:${String(Math.floor(Math.abs(s) % 60)).padStart(2, "0")}`;
 
 /** "8, 8, 7 × 68 kg" when all sets share a weight, else "8 × 68 kg, 9 × 64 kg". */
+/** A value of a track record (see trackRecord): "110 kg", "+10 kg" on top of bodyweight, "12 reps". */
+export function liftText(value, measure, ex) {
+  if (measure === "reps") return plural(value, "rep");
+  if (measure === "sec") return `${fmtKg(value)} s`;
+  if (measure === "help") return `${fmtKg(value)} kg help`;
+  return `${ex.load === "add" && value > 0 ? "+" : ""}${fmtKg(value)} kg`;
+}
+/** The reps that go with it, or nothing when the value is reps or seconds itself. */
+export const liftReps = (reps, measure) => (measure === "kg" || measure === "help" ? plural(reps, "rep") : "");
+
 export function setsText(sets) {
   if (!sets.length) return "";
   const same = sets.every((s) => s.kg === sets[0].kg);
@@ -58,6 +68,7 @@ export const icon = {
   progress: svg("M3 3v18h18M7 14l4-4 3 3 6-7"),
   settings: svg("M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2zM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"),
   check: svg("M20 6 9 17l-5-5"),
+  reset: svg("M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"),
   swap: svg("m16 3 4 4-4 4M20 7H4M8 21l-4-4 4-4M4 17h16"),
   down: svg("m6 9 6 6 6-6"),
   grip: svg("M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01").replace('stroke-width="2"', 'stroke-width="3.5"'),
@@ -88,8 +99,8 @@ export function overlay(el) {
 }
 
 /** The button between two exercises that links them as a superset or unlinks them. `data` holds
- *  the button's data attributes, among them its action. */
-export const linkButton = (on, data) => `<div class="link-btn"><button class="${on ? "on" : ""}" ${data}>${icon.link.replace("<svg", '<svg width="14" height="14" style="vertical-align:-2px"')} ${on ? "Superset" : "Make superset"}</button></div>`;
+ *  the button's data attributes, among them its action, and `key` the data-key of the whole. */
+export const linkButton = (on, data, key = "") => `<div class="link-btn" ${key ? `data-key="${key}"` : ""}><button class="${on ? "on" : ""}" ${data}>${icon.link.replace("<svg", '<svg width="14" height="14" style="vertical-align:-2px"')} ${on ? "Superset" : "Make superset"}</button></div>`;
 
 /**
  * An in-app dialog in place of confirm() and prompt(), which some embedded pages block.
@@ -125,7 +136,7 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 
 /**
  * Mark a value of a chart: a vertical line through it, a dot on it for a point (not for a
- * column), and its value and date in the chart's readout. A heatmap cell gets an outline and
+ * column), and its value and date in the chart's readout. A column only gets darker. A heatmap cell gets an outline and
  * its data-tip instead. One value is marked at a time.
  */
 export function markPoint(el) {
@@ -139,6 +150,7 @@ export function markPoint(el) {
     readout.querySelector("b").textContent = el.dataset.v;
     readout.querySelector("span").textContent = el.dataset.l;
   }
+  if (svg.matches(".bars")) return;
   const point = el.tagName === "circle";
   const x = point ? +el.getAttribute("cx") : +el.getAttribute("x") + +el.getAttribute("width") / 2;
   const height = svg.viewBox.baseVal.height;

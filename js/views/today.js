@@ -1,13 +1,15 @@
-// Today: the plan of the next training day with each exercise's planned load, and a panel for
-// every other workout to choose from: the days of the active split, the user's templates and an
-// empty workout. Tapping a panel offers Start, Show plan and Edit. Also the page that edits one of
+// Today: the next training day, whose plan with each exercise's planned load folds open, an empty
+// workout, a panel for every other workout to choose from (the days of the active split and the
+// user's templates), and the choice of split. Tapping a panel offers Start, Show plan and Edit. Also the page that edits one of
 // the user's templates or their own version of a built-in day.
 
 import { state, exercise, saveProgram } from "../state.js";
 import { template, splits, activeSplit, rotation, dayPlan, ownTemplate, createTemplate, addTemplateSlot, replaceTemplateSlot,
-  forkDay, resetDay, FINISHERS, FINISHER_LABEL } from "../program.js";
+  forkDay, resetDay, slotLabel, FINISHERS, FINISHER_LABEL } from "../program.js";
 import { suggestedTemplateId, planFor, startWorkout } from "../workout.js";
 import { sessionsWithin } from "../history.js";
+import { cardioWithin } from "../cardio.js";
+import { cardioButtons } from "./cardio.js";
 import { actions, ask, choose, esc, fmtKg, since, modeBadge, icon, linkButton } from "../ui.js";
 import { toggleLink } from "../reorder.js";
 import { editor } from "./editor.js";
@@ -28,7 +30,7 @@ export function today() {
     const load = first.kg == null ? "choose" : `${fmtKg(first.kg)} kg`;
     return `
       <div class="plan-row">
-        <div class="grow"><div class="eyebrow">${esc(slot.name ?? exercise(id).muscle)}</div><div class="ellipsis">${starMark(id)} ${esc(exercise(id).name)}</div>${rotated ? `<div class="small muted ellipsis">Replaces ${esc(exercise(rotated.from).name)}</div>` : ""}</div>
+        <div class="grow"><div class="eyebrow">${esc(slot.name ? slotLabel(slot, id) : exercise(id).muscle)}</div><div class="ellipsis">${starMark(id)} ${esc(exercise(id).name)}</div>${rotated ? `<div class="small muted ellipsis">Replaces ${esc(exercise(rotated.from).name)}</div>` : ""}</div>
         <div class="target num">${load}<div class="small muted">${slot.sets} × ${first.reps}${slot.finisher ? ` + ${slot.finisher === "drop" ? "drop" : "myo"}` : ""}</div></div>
         <div>${modeBadge(plan.mode)}</div>
       </div>`;
@@ -54,36 +56,50 @@ export function today() {
 
   const body = `
     ${welcome}
-    <div class="stats two">
+    <div class="stats three">
       <a class="stat" ${last ? `href="#session-${encodeURIComponent(last.id)}"` : ""}><b class="num">${!last ? "–" : since(new Date(last.start)) === "0 d" ? "today" : `${since(new Date(last.start))} ago`}</b><span>last workout</span></a>
       <a class="stat" href="#history" data-action="history-calendar"><b class="num">${perWeek.toFixed(1)}</b><span>workouts per week, last 4 weeks</span></a>
+      <div class="stat"><b class="num">${cardioWithin(state.sessions, new Date(), 30)}</b><span>min of cardio, last 30 days</span></div>
     </div>
-    <section class="card split ${state.ui.showSplits ? "open" : ""}">
-      <button class="row split-row" data-action="toggle-splits" aria-expanded="${Boolean(state.ui.showSplits)}">
-        <div class="grow"><div class="eyebrow">Split</div><b>${esc(split.name)}</b>
-          <span class="small muted"> · ${esc(split.perWeek)} a week</span></div>
-        <span class="small link-text">${state.ui.showSplits ? "Close" : "Change"}</span>
-      </button>
-      <div class="split-body">${splitList()}</div>
-    </section>
-    <section class="card" id="plan">
-      <div class="row">
+    <section class="card fold ${state.ui.showPlan ? "open" : ""}" id="plan" data-fold="showPlan" data-word="View">
+      <button class="row fold-row" data-action="fold" aria-expanded="${Boolean(state.ui.showPlan)}">
         <div class="grow">
           <div class="eyebrow">${t.id === suggested ? "Next up" : "Chosen workout"}</div>
           <h2>${esc(t.name)}</h2>
+          <div class="small muted">${t.slots.length} exercises · ${t.slots.reduce((n, s) => n + s.sets, 0)} working sets</div>
         </div>
-        <button class="btn small" data-action="edit-workout" data-id="${t.id}">Edit</button>
-      </div>
-      <div class="small muted">${t.slots.length} exercises · ${t.slots.reduce((n, s) => n + s.sets, 0)} working sets</div>
-      <div style="margin-top:8px">${rows || `<div class="empty">No exercises yet</div>`}</div>
-      ${state.active ? "" : `<button class="btn primary block" style="margin-top:12px" data-action="start" data-id="${t.id}">Start workout</button>`}
+        <span class="small link-text">${state.ui.showPlan ? "Close" : "View"}</span>
+      </button>
+      ${state.active ? "" : `<div class="fold-main"><button class="btn primary block" data-action="start" data-id="${t.id}">Start workout</button></div>`}
+      <div class="fold-body"><div class="plan-list">
+        ${rows || `<div class="empty">No exercises yet</div>`}
+        <button class="btn block" data-action="edit-workout" data-id="${t.id}">Edit</button>
+      </div></div>
     </section>
+    ${state.active ? "" : `
+    <section class="card">
+      <h2>Empty workout</h2>
+      <div class="small muted">Add exercises as you go</div>
+      <button class="btn primary block" style="margin-top:12px" data-action="start-empty">Start empty workout</button>
+    </section>
+    <section class="card">
+      <h2>Cardio</h2>
+      <div class="small muted" style="margin-bottom:12px">Starts the clock</div>
+      ${cardioButtons()}
+    </section>`}
     <div class="eyebrow section-title">Or do another workout</div>
     <div class="panels">
       ${[...rotation(), ...own.map((x) => x.id)].filter((id) => id !== t.id).map(panel).join("")}
       <button class="panel add" data-action="new-template">+ New template</button>
-      ${state.active ? "" : `<button class="panel add" data-action="start-empty">Empty workout<span class="small muted">Add exercises as you go</span></button>`}
-    </div>`;
+    </div>
+    <section class="card fold ${state.ui.showSplits ? "open" : ""}" data-fold="showSplits" data-word="Change">
+      <button class="row fold-row" data-action="fold" aria-expanded="${Boolean(state.ui.showSplits)}">
+        <div class="grow"><div class="eyebrow">Split</div><b>${esc(split.name)}</b>
+          <span class="small muted"> · ${esc(split.perWeek)} a week</span></div>
+        <span class="small link-text">${state.ui.showSplits ? "Close" : "Change"}</span>
+      </button>
+      <div class="fold-body">${splitList()}</div>
+    </section>`;
   return { title: "Today", tab: "today", body };
 }
 
@@ -113,7 +129,7 @@ actions.panel = async ({ id }) => {
     return "keep";
   }
   if (pick === "plan") {
-    state.ui.day = id;
+    Object.assign(state.ui, { day: id, showPlan: true });
     window.scrollTo(0, 0);
   }
   if (pick === "edit") return actions["edit-workout"]({ id });
@@ -157,32 +173,34 @@ export function templateView(id) {
 }
 
 actions["pick-day"] = ({ id }) => { state.ui.day = id; };
-/** Open or close the list of splits in its card. It changes the page in place, without a render,
- *  so that the card can animate (see .split in css/app.css). */
-function showSplits(card, open) {
-  const body = card.querySelector(".split-body");
+/** Open or close a card that folds: the plan or the splits. `data-fold` is where state.ui keeps
+ *  whether it is open, and `data-word` its word while closed. It changes the page in place, without a
+ *  render, so that the card can animate (see .fold in css/app.css). Returns when it is done. */
+function fold(card, open) {
+  const body = card.querySelector(".fold-body");
   const from = body.offsetHeight;
   body.getAnimations().forEach((a) => a.cancel());
-  state.ui.showSplits = open;
+  state.ui[card.dataset.fold] = open;
   card.classList.toggle("open", open);
-  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    const frame = (height) => ({ height: `${height}px`, visibility: "visible" });
-    body.animate([frame(from), frame(body.offsetHeight)], { duration: 200, easing: "ease-out" });
-  }
-  card.querySelector(".split-row").setAttribute("aria-expanded", open);
-  card.querySelector(".link-text").textContent = open ? "Close" : "Change";
+  card.querySelector(".fold-row").setAttribute("aria-expanded", open);
+  card.querySelector(".link-text").textContent = open ? "Close" : card.dataset.word;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return Promise.resolve();
+  const frame = (height) => ({ height: `${height}px`, visibility: "visible" });
+  return body.animate([frame(from), frame(body.offsetHeight)], { duration: 200, easing: "ease-out" }).finished.catch(() => {});
 }
-actions["toggle-splits"] = (_, el) => {
-  showSplits(el.closest(".split"), !state.ui.showSplits);
+// The page stays where it is: what opens below the edge of the screen is there to scroll to.
+actions.fold = (_, el) => {
+  const card = el.closest(".fold");
+  fold(card, !card.classList.contains("open"));
   return "keep";
 };
 actions["pick-split"] = async ({ id }, el) => {
-  const card = el.closest(".split");
+  const card = el.closest(".fold");
   state.program.split = id;
   state.ui.day = null;
-  showSplits(card, false);
+  const closed = fold(card, false);
   await saveProgram();
-  await Promise.allSettled(card.getAnimations({ subtree: true }).map((a) => a.finished));
+  await closed;
 };
 actions.start = async ({ id }) => {
   await startWorkout(id);

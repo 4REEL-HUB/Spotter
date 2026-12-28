@@ -12,29 +12,35 @@ export const FLICK = 0.5;
  * both ways (side 0), in which case the distance is positive downward.
  * start() runs once the finger has moved, move(d) with the distance pulled in px, never below 0 for one side, and
  * end(d, speed) when it lets go, with the speed in px per ms toward the side it is measured in, or
- * end(d, 0) when the system cancels the touch. A touch that pulled gives no click.
+ * end(d, 0) when the system cancels the touch. A touch that pulled gives no click. With axis "x" it is
+ * about pulls sideways, with the distance positive to the right.
  */
-export function onPull(root, selector, side, { start = () => {}, move, end }) {
+export function onPull(root, selector, side, { start = () => {}, move, end }, axis = "y") {
+  const at = (event) => (axis === "y" ? event.clientY : event.clientX);
+  const across = (event) => (axis === "y" ? 0 : event.clientY);
+  let cross = 0;
   let from = null, d = 0, trace = [], pulled = false, ended = -Infinity;
   root.addEventListener("pointerdown", (event) => {
     pulled = false;
     ended = -Infinity;
     from = null;
     if (!event.target.closest(selector) || (event.pointerType === "mouse" && event.button !== 0)) return;
-    from = event.clientY;
+    from = at(event);
+    cross = across(event);
     d = 0;
     trace = [];
   });
   root.addEventListener("pointermove", (event) => {
     if (from == null) return;
     if (!pulled) {
-      if (Math.abs(event.clientY - from) <= START) return;
+      const far = Math.abs(at(event) - from);
+      if (far <= START || far < Math.abs(across(event) - cross)) return;
       pulled = true;
       event.target.closest(selector)?.setPointerCapture(event.pointerId);
       start();
     }
-    trace = [...trace.filter((p) => event.timeStamp - p.t < RECENT), { y: event.clientY, t: event.timeStamp }];
-    d = side ? Math.max(0, side * (event.clientY - from)) : event.clientY - from;
+    trace = [...trace.filter((p) => event.timeStamp - p.t < RECENT), { y: at(event), t: event.timeStamp }];
+    d = side ? Math.max(0, side * (at(event) - from)) : at(event) - from;
     move(d);
   });
   const stop = (event) => {
@@ -49,7 +55,7 @@ export function onPull(root, selector, side, { start = () => {}, move, end }) {
   root.addEventListener("pointerup", stop);
   root.addEventListener("pointercancel", stop);
   root.addEventListener("click", (event) => {
-    if (event.timeStamp - ended > CLICK) return;
+    if (!event.isTrusted || event.timeStamp - ended > CLICK) return;
     ended = -Infinity;
     event.preventDefault();
     event.stopImmediatePropagation();

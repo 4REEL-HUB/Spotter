@@ -24,6 +24,30 @@ import { WEIGHTED } from "./strong.js";
 export const DEFAULT_FAVORITES = ["squat-barbell", "bench-press-barbell", "deadlift-barbell"];
 
 /**
+ * Exercises that Spotter does not suggest until the user says otherwise, because they load the lower
+ * back: bent over, with a weight on the shoulders, or with the legs or hips pulling on it. They stay in
+ * the Library and in the search.
+ */
+export const DEFAULT_AVOID = [
+  "deadlift-barbell", "romanian-deadlift-barbell", "romanian-deadlift-dumbbell", "romanian-deadlift-smith-machine",
+  "single-leg-romanian-deadlift-barbell", "stiff-leg-deadlift-barbell", "good-morning-barbell", "back-extension",
+  "squat-barbell", "front-squat-barbell", "squat-smith-machine", "hack-squat", "squat-machine", "pistol-squat", "lunge-barbell",
+  "leg-press", "seated-leg-press-machine", "hip-thrust-barbell", "shrug-dumbbell",
+  "bent-over-row-barbell", "bent-over-row-dumbbell", "bent-over-row-smith-machine", "t-bar-row",
+  "ab-wheel", "flat-leg-raise", "hanging-leg-raise", "decline-crunch",
+];
+const avoidList = () => state.program?.avoid ?? DEFAULT_AVOID;
+/** Whether the user avoids an exercise, so that Spotter never suggests or plans it. */
+export const avoided = (id) => avoidList().includes(id);
+/** Avoid an exercise, or let it be suggested again. */
+export function toggleAvoid(id) {
+  state.program.avoid = avoided(id) ? avoidList().filter((x) => x !== id) : [...avoidList(), id];
+  return saveProgram();
+}
+/** The pattern that takes the place of one of which every exercise is avoided. */
+const INSTEAD = { hinge: "leg-curl", "hip-thrust": "hip-abduction" };
+
+/**
  * The user's favorite exercises, in the order they were starred. A favorite takes the slot of a
  * built-in day that has its movement pattern, a built-in day starts with a favorite when one
  * fits it (see dayPlan), a favorite never rotates (see proposeChange), and Progress shows the
@@ -162,6 +186,7 @@ export function cleanProgram(raw) {
     keep: Object.fromEntries(Object.entries(p.keep ?? {}).filter(([id, at]) => ID.test(id) && Number.isFinite(at))),
     favorites: Array.isArray(p.favorites) ? [...new Set(p.favorites.filter((id) => ID.test(id)))].slice(0, 20) : [...DEFAULT_FAVORITES],
     ...(Array.isArray(p.tracked) ? { tracked: p.tracked.filter((id) => ID.test(id)).slice(0, 20) } : {}),
+    ...(Array.isArray(p.avoid) ? { avoid: [...new Set(p.avoid.filter((id) => ID.test(id)))].slice(0, 200) } : {}),
     phases: (Array.isArray(p.phases) ? p.phases : []).filter((x) => /^\d{4}-\d\d-\d\d$/.test(x?.date) && PHASES[x.phase])
       .map((x) => ({ date: x.date, phase: x.phase })),
     ...(Number.isFinite(p.updatedAt) ? { updatedAt: p.updatedAt } : {}),
@@ -194,18 +219,20 @@ export function template(id) {
  * Order of exercises by use: sessions in the last half year, then over the whole log, then the
  * order of the library, which lists the common variant of each movement first.
  */
-function byUse() {
+export function byUse() {
   const use = (id) => state.usage.get(id) ?? { recent: 0, total: 0 };
   const order = new Map([...state.library.exercises.keys()].map((id, i) => [id, i]));
   return (a, b) => use(b).recent - use(a).recent || use(b).total - use(a).total || order.get(a) - order.get(b);
 }
 const groupOf = (id) => state.library.patterns.get(exercise(id)?.pattern)?.group;
 
-/** Exercises that can fill a slot of this pattern: the preferred ones, then the group's exercises by use. */
+/** Exercises that can fill a slot of this pattern: the preferred ones, then the group's exercises by use.
+ *  Without the avoided ones, and when none is left, those of the pattern that takes its place. */
 export function slotOptions({ pattern: p, prefer = [] }) {
   const group = state.library.patterns.get(p).group;
   const pool = [...state.library.exercises.keys()].filter((id) => groupOf(id) === group && !prefer.includes(id)).sort(byUse());
-  return [...prefer.filter((id) => exercise(id)), ...pool];
+  const options = [...prefer.filter((id) => exercise(id)), ...pool].filter((id) => !avoided(id));
+  return options.length || !INSTEAD[p] ? options : slotOptions({ pattern: INSTEAD[p] });
 }
 
 /**
@@ -220,12 +247,18 @@ export function slotOptions({ pattern: p, prefer = [] }) {
  * neighbor in a superset keeps its place.
  */
 export function dayPlan(t) {
-  if (t.custom) return t.slots.map((slot) => ({ slot, id: slot.prefer[0] }));
   const taken = [];
+  // The user's own version of a built-in day keeps its exercises, except avoided ones.
+  if (t.custom) return t.slots.map((slot) => {
+    const [own] = slot.prefer;
+    const id = t.fork && avoided(own) ? slotOptions(slot).find((x) => !taken.includes(x)) ?? own : own;
+    taken.push(id);
+    return { slot, id };
+  });
   const plan = t.slots.map((slot) => {
-    const fits = favorites().filter((id) => exercise(id)?.pattern === slot.pattern && !taken.includes(id));
+    const fits = favorites().filter((id) => exercise(id)?.pattern === slot.pattern && !taken.includes(id) && !avoided(id));
     const choice = fits.find((id) => id === state.slotLast.get(slot.id)) ?? fits.at(-1) ?? slotChoice(slot);
-    const id = taken.includes(choice) ? slotOptions(slot).find((x) => !taken.includes(x)) : choice;
+    const id = taken.includes(choice) ? slotOptions(slot).find((x) => !taken.includes(x)) ?? choice : choice;
     taken.push(id);
     return { slot, id };
   });
@@ -251,7 +284,7 @@ export function dayPlan(t) {
  */
 export function alternativeSections(ex, slot, exclude, { home = false } = {}) {
   const own = slot?.pattern ?? exercise(ex).pattern;
-  const fits = (id) => id !== ex && !exclude.includes(id) && exercise(id).muscle !== "other" && (!home || plainBodyweight(id));
+  const fits = (id) => id !== ex && !exclude.includes(id) && exercise(id).muscle !== "other" && !avoided(id) && (!home || plainBodyweight(id));
   const all = [...state.library.exercises.keys()].filter(fits);
   const use = byUse();
   const order = (a, b) => (home ? 0 : plainBodyweight(a) - plainBodyweight(b)) || use(a, b);
@@ -274,8 +307,14 @@ export function alternativeSections(ex, slot, exclude, { home = false } = {}) {
  *  exercise of its own pattern. */
 export function slotChoice(slot) {
   const options = slotOptions(slot);
-  return state.slotLast.get(slot.id) ?? options.find((id) => slot.prefer?.includes(id) || exercise(id).pattern === slot.pattern) ?? options[0];
+  const last = state.slotLast.get(slot.id);
+  if (last && !avoided(last)) return last;
+  if (slot.prefer?.length && slot.prefer.every(avoided)) return options[0];
+  return options.find((id) => slot.prefer?.includes(id) || exercise(id).pattern === slot.pattern) ?? options[0];
 }
+
+/** The name of a slot, or of the movement that takes its place (see slotOptions). */
+export const slotLabel = (slot, id) => (groupOf(id) === state.library.patterns.get(slot.pattern)?.group ? slot.name : pattern(id).label);
 
 /** Alternatives for an exercise in a slot, best first, leaving out the exercises in `exclude`. */
 function alternatives(ex, slot, exclude) {

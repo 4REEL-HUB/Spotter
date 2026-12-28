@@ -1,0 +1,149 @@
+// What to add to a workout: the favorites as buttons, and a stack of cards with other exercises.
+// The top card is thrown aside to the left to skip it, or to the right to add it, and the next one lies
+// under it.
+//
+// The stack starts with the muscles that had the fewest sets in the last 7 days and today's plan
+// together, those trained longest ago first. A muscle trained today or yesterday comes after the rested
+// ones. Each round of cards has one exercise per muscle, the one used most.
+
+import { state, exercise, saveActive } from "../state.js";
+import { favorites, avoided, byUse, plainBodyweight } from "../program.js";
+import { muscleStats, muscleShares } from "../history.js";
+import { MUSCLES, MINOR_MUSCLES } from "../library.js";
+import { addExercise, planFor } from "../workout.js";
+import { actions, ago, cap, esc, fmtKg, icon, toast } from "../ui.js";
+import { onPull, FLICK } from "../pull.js";
+import { muscleTags } from "./library-view.js";
+import { starMark } from "./star.js";
+
+const ROUNDS = 3;
+const inWorkout = () => state.active.exercises.map((x) => x.ex);
+
+/** The favorites that can be added: known exercises that the user does not avoid. */
+const usable = () => favorites().filter((id) => exercise(id) && exercise(id).muscle !== "other" && !avoided(id));
+
+/** The favorites as buttons, until all of them are in the workout. */
+export function favoritesHtml() {
+  const list = usable();
+  if (list.every((id) => inWorkout().includes(id))) return "";
+  return `
+    <div class="eyebrow section-title" data-key="favorites-title">Favorites</div>
+    <div class="favorites" data-key="favorites" data-stay>${list.map((id) => {
+      const added = inWorkout().includes(id);
+      const [first] = planFor(id, 3).sets;
+      return `<button class="btn" data-action="add-favorite" data-id="${id}" ${added ? "disabled" : ""}><span>${starMark(id)} ${esc(exercise(id).name)}</span>
+        <span class="small muted num">${added ? "Added" : first.kg == null ? "New" : `${first.reps} × ${fmtKg(first.kg)} kg`}</span></button>`;
+    }).join("")}</div>`;
+}
+
+/** The suggestions, first one first, as {id, why}. With `below`, only for muscles under that many sets. */
+export function suggestions({ below = Infinity, bodyweightOnly = false } = {}) {
+  const stats = muscleStats(state.sessions, state.library, new Date());
+  const planned = new Map();
+  for (const x of state.active.exercises) {
+    for (const [m, share] of muscleShares(x.ex, state.library)) planned.set(m, (planned.get(m) ?? 0) + share * x.sets.filter((s) => !s.warmup).length);
+  }
+  const muscles = [...MUSCLES, ...MINOR_MUSCLES].map((m) => {
+    const s = stats.get(m), today = planned.get(m) ?? 0;
+    return { m, sets7: s?.sets7 ?? 0, sets: (s?.sets7 ?? 0) + today, last: s?.last, days: s?.daysSince ?? Infinity, tired: today > 0 || (s?.daysSince ?? 9) <= 1 };
+  }).filter((x) => x.sets < below).sort((a, b) => a.tired - b.tired || a.sets - b.sets || (a.days === b.days ? 0 : b.days - a.days));
+  const out = [...inWorkout(), ...(state.active.template ? [] : usable())];
+  const skipped = state.active.skipped ?? [];
+  const order = byUse();
+  const lists = muscles.map((x) => [x, [...state.library.exercises.values()]
+    .filter((e) => e.muscle === x.m && !avoided(e.id) && !out.includes(e.id) && (!bodyweightOnly || plainBodyweight(e.id)))
+    .map((e) => e.id).sort(order)]);
+  const why = ({ m, sets7, last }) => `${cap(m)}: ${sets7 ? `${fmtKg(sets7)} ${sets7 === 1 ? "set" : "sets"} in 7 days` : last ? `last trained ${ago(last)}` : "not trained yet"}`;
+  return Array.from({ length: ROUNDS }, (_, r) => lists.filter(([, ids]) => ids[r]).map(([x, ids]) => ({ id: ids[r], why: why(x) }))).flat()
+    .filter(({ id }) => !skipped.includes(id));
+}
+
+const cardHtml = ({ id, why }, top) => {
+  const e = exercise(id), last = state.index.get(id)?.at(-1)?.date;
+  return `
+  <article class="deck-card ${top ? "top" : ""}" data-key="deck-${id}" data-id="${id}" ${top ? "" : `aria-hidden="true" inert`}>
+    <div>
+      <div class="small muted">${esc(why)}</div>
+      <h2>${starMark(id)} ${esc(e.name)}</h2>
+      <div class="small muted">${esc(cap(e.equipment))} · ${last ? ago(last) : "new to you"}</div>
+      ${muscleTags(id)}
+    </div>
+    <div class="row"><button class="btn grow" data-action="suggest-skip" data-id="${id}">Skip</button>
+      <button class="btn primary grow" data-action="suggest-add" data-id="${id}">Add</button></div>
+  </article>`;
+};
+
+export function deckHtml(options) {
+  const list = suggestions(options);
+  if (!list.length && !state.active.skipped?.length) return "";
+  return `
+    <div class="row section-title" data-key="deck-title"><div class="eyebrow grow">Suggestions</div>
+      <button class="deck-reset" data-action="suggest-again" aria-label="Start the suggestions over">${icon.reset}</button></div>
+    <div class="deck" data-key="deck" data-stay>${list.length ? cardHtml(list[1] ?? list[0], false).repeat(list[1] ? 1 : 0) + cardHtml(list[0], true)
+      : `<div class="deck-card done muted">That was all of them.</div>`}</div>`;
+}
+
+const turn = (x) => `translateX(${x}px) rotate(${Math.max(-12, Math.min(12, x / 18))}deg)`;
+
+/** Throw a copy of the card off the screen, to the right (side 1) or the left (-1), on from where the
+ *  finger let go and at its speed. */
+function toss(card, side) {
+  if (!card || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const from = Number(card.dataset.x ?? 0), speed = Math.max(1.6, Math.abs(Number(card.dataset.speed ?? 0)));
+  const transform = card.style.transform;
+  card.style.transform = "";
+  const box = card.getBoundingClientRect();
+  const copy = card.cloneNode(true);
+  copy.classList.add("tossed");
+  if (side > 0) copy.style.setProperty("--add", 1);
+  Object.assign(copy.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px`, transform });
+  document.body.append(copy);
+  const to = side * (innerWidth + 80);
+  copy.animate([{ transform: turn(from) }, { transform: turn(to) }], { duration: Math.min(280, Math.abs(to - from) / speed), easing: "ease-in", fill: "forwards" })
+    .finished.catch(() => {}).then(() => copy.remove());
+}
+
+async function add(id) {
+  await addExercise(id);
+  toast(`Added ${exercise(id).name}`);
+}
+actions["add-favorite"] = ({ id }) => add(id);
+actions["suggest-add"] = ({ id }, el) => {
+  toss(el.closest(".deck-card"), 1);
+  return add(id);
+};
+actions["suggest-skip"] = ({ id }, el) => {
+  toss(el.closest(".deck-card"), -1);
+  (state.active.skipped ??= []).push(id);
+  return saveActive();
+};
+actions["suggest-again"] = () => {
+  state.active.skipped = [];
+  return saveActive();
+};
+
+// A card follows the finger sideways. Let go in motion, it goes the way it is thrown. Let go at rest, it
+// goes only when it was pulled far out, by the share FAR of its width, and slides back otherwise.
+const FAR = 0.45;
+const top = () => document.querySelector("#app .deck-card.top");
+onPull(document, "#app .deck-card.top", 0, {
+  move: (x) => {
+    const card = top();
+    if (!card) return;
+    card.style.transform = turn(x);
+    // The green outline of a card on its way to be added.
+    card.style.setProperty("--add", Math.max(0, Math.min(1, x / (card.offsetWidth * FAR))));
+  },
+  end: (x, speed) => {
+    const card = top();
+    if (!card) return;
+    const side = Math.sign(x);
+    if (Math.abs(x) > card.offsetWidth * FAR || (speed * side > FLICK && Math.abs(x) > 20)) {
+      Object.assign(card.dataset, { x, speed });
+      return card.querySelector(`[data-action="suggest-${side > 0 ? "add" : "skip"}"]`).click();
+    }
+    card.style.transform = "";
+    card.style.removeProperty("--add");
+    card.animate([{ transform: turn(x) }, { transform: "none" }], { duration: 150, easing: "ease-out" });
+  },
+}, "x");

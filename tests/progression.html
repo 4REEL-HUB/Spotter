@@ -4,8 +4,10 @@
 <pre id="out">running</pre>
 <script type="module">
 import { e1rm, planExercise, nextSetWeight, warmupSets, finisherSets, nextTemplateId } from "../js/progression.js";
-import { indexByExercise, sessionRecords, beatsE1rm, stalled, records, muscleShares, weeklyStats, cleanSession, setCount } from "../js/history.js";
-import { cleanProgram, trainingValue, warmupFor, builtinDays, dayPlan, template, proposeChange } from "../js/program.js";
+import { indexByExercise, sessionRecords, beatsE1rm, stalled, records, muscleShares, weeklyStats, weekNumber, trackRecord, cleanSession, setCount } from "../js/history.js";
+import { cleanCardio, mixedList } from "../js/cardio.js";
+import { patch } from "../js/patch.js";
+import { DEFAULT_AVOID, cleanProgram, trainingValue, warmupFor, builtinDays, dayPlan, template, proposeChange } from "../js/program.js";
 import { state, cleanSettings, storedSettings } from "../js/state.js";
 import { parseCsv, csvKind, weighIns, strongSessions, splitWeighted } from "../js/strong.js";
 import { encrypt, decrypt, deriveKey, stable } from "../js/sync.js";
@@ -172,6 +174,15 @@ check("csv kind: date and kg columns are weigh-ins", csvKind(parseCsv("date,kg\n
 check("csv kind: unknown columns", csvKind(parseCsv("a,b\n1,2")), null);
 check("weigh-ins: comma decimals, semicolons and timestamps", weighIns(parseCsv("Date;Weight\n2025-12-21 07:30:00;80,54\n21-12-2025;70")), { "2025-12-21": { kg: 80.5, at: 0 } });
 
+const lifts = (...list) => list.map(([d, ...sets]) => ({ date: new Date(2026, 11, d), sessionId: `s${d}`, sets: sets.map(([kg, reps, sec]) => ({ kg, reps, ...(sec ? { sec } : {}) })) }));
+const trackOf = (r) => [r.measure, r.sessions.map((x) => x.value), r.milestones.map((m) => [m.value, m.set.reps, m.gain, m.most?.reps ?? null])];
+check("track record: heaviest first, however few the reps", trackOf(trackRecord(lifts([1, [100, 5], [105, 2]], [5, [110, 1], [100, 6]], [9, [90, 8]], [12, [110, 3]], [15, [115, 0]]), { load: "none" })),
+  ["kg", [105, 110, 90, 110], [[105, 2, 0, null], [110, 1, 5, 3]]]);
+check("track record: less help is better", trackOf(trackRecord(lifts([1, [30, 8]], [5, [20, 5]], [9, [25, 9]]), { load: "subtract" })), ["help", [30, 20, 25], [[30, 8, 0, null], [20, 5, 10, null]]]);
+check("track record: reps without weights", trackOf(trackRecord(lifts([1, [0, 8]], [5, [0, 11], [0, 9]]), { load: "add" })), ["reps", [8, 11], [[8, 8, 0, null], [11, 11, 3, null]]]);
+check("track record: seconds for holds", trackOf(trackRecord(lifts([1, [0, 0, 40]], [5, [0, 0, 60]]), { load: "none" })), ["sec", [40, 60], [[40, 0, 0, null], [60, 0, 20, null]]]);
+check("track record: nothing logged", trackRecord([], { load: "none" }).best, null);
+check("weeks: numbered as in European calendars", [[2026, 11, 28], [2027, 0, 4], [2025, 11, 29], [2024, 11, 30], [2026, 2, 30]].map((d) => weekNumber(new Date(...d))), [53, 1, 1, 1, 14]);
 check("clean: a session id with markup is rejected", cleanSession({ id: '"><img src=x onerror=alert(1)>', start: "2026-01-01T10:00:00", exercises: [] }), null);
 const hostile = cleanSession({ id: "a", start: "2026-01-01T10:00:00", name: 7, durationMin: "<i>", exercises: [
   { ex: 'x"><svg onload=alert(1)>', sets: [] }, { ex: "squat-barbell", sets: [{ kg: "<img>", reps: "8<script>", rir: "1" }] }] });
@@ -328,7 +339,7 @@ check("settings: an unknown sound falls back to the bell", cleanSettings({ sound
 {
   // Favorites in the built-in days, without any history.
   Object.assign(state, { days: builtinDays(state.library), slotLast: new Map(), index: new Map(), usage: new Map(), sessions: [],
-    program: cleanProgram({ version: 3, favorites: ["romanian-deadlift-barbell", "squat-barbell", "bench-press-barbell"] }) });
+    program: cleanProgram({ version: 3, avoid: [], favorites: ["romanian-deadlift-barbell", "squat-barbell", "bench-press-barbell"] }) });
   const ids = (day) => dayPlan(template(day)).map((x) => x.id);
   check("favorites: a favorite takes the slot of its movement and leads", ids("full-body-b")[0], "romanian-deadlift-barbell");
   check("favorites: the first favorite that fits leads", ids("full-body-a").slice(0, 2), ["squat-barbell", "bench-press-barbell"]);
@@ -338,6 +349,23 @@ check("settings: an unknown sound falls back to the bell", cleanSettings({ sound
   check("favorites: without any, a day keeps its own exercises and order", ids("full-body-b")[0], "deadlift-barbell");
   check("favorites: a program without the field gets squat, bench press and deadlift", cleanProgram({ version: 3 }).favorites,
     ["squat-barbell", "bench-press-barbell", "deadlift-barbell"]);
+  // Avoided exercises, by default those that load the lower back.
+  state.program = cleanProgram({ version: 3 });
+  const planned = state.library.splits.flatMap((s) => s.days.filter((d) => !d.ref)).flatMap((d) => ids(d.id));
+  check("avoid: no built-in day plans an avoided exercise", planned.filter((id) => !id || DEFAULT_AVOID.includes(id)), []);
+  check("avoid: every slot still has an exercise of its own", state.library.splits.flatMap((s) => s.days.filter((d) => !d.ref)).every((d) => new Set(ids(d.id)).size === d.slots.length), true);
+  check("avoid: the default list holds only known exercises", DEFAULT_AVOID.filter((id) => !state.library.exercises.has(id)), []);
+  check("cardio: known kinds with a minute or more", cleanCardio([{ kind: "boxing", min: 45.4 }, { kind: "chess", min: 10 }, { kind: "padel", min: 0 }]), [{ kind: "boxing", min: 45 }]);
+  check("cardio: stands among the exercises", mixedList({ exercises: [1, 2], cardio: [{ at: 1 }, { at: 2 }] }), [{ e: 0 }, { c: 0 }, { e: 1 }, { c: 1 }]);
+  {
+    const el = document.createElement("div");
+    el.innerHTML = `<p data-key="a">A</p> <div>1</div> <button>+</button>`;
+    const [a, button] = [el.querySelector("p"), el.querySelector("button")];
+    const html = `<i data-key="n">N</i> <div>1</div> <div>2</div> <button>+</button> <p data-key="a">B</p>`;
+    patch(el, html);
+    check("patch: gives the new HTML and keeps the elements", [el.innerHTML, el.querySelector("p") === a, el.querySelector("button") === button], [html, true, true]);
+  }
+  check("cardio: kept in a backup", cleanSession({ id: "a", start: "2026-01-01T10:00", exercises: [], cardio: [{ kind: "padel", min: 60 }] }).cardio, [{ kind: "padel", min: 60 }]);
 }
 
 const toBase64 = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");

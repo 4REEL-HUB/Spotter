@@ -2,14 +2,14 @@
 // targets and its recent sessions.
 
 import { state, exercise, pattern, bodyweight, saveProgram } from "../state.js";
-import { exerciseCategory, CATEGORY_LABEL, favorites } from "../program.js";
+import { exerciseCategory, CATEGORY_LABEL, favorites, avoided, toggleAvoid } from "../program.js";
 import { star, starMark } from "./star.js";
 import { trainingRows } from "./training.js";
-import { exerciseSeries, records, bestSet, muscleShares } from "../history.js";
+import { exerciseSeries, records, bestSet, muscleShares, trackRecord } from "../history.js";
 import { loadFor, repsFor, effectiveLoad } from "../progression.js";
 import { MUSCLES, MINOR_MUSCLES } from "../library.js";
 import { lineChart, compact, rangeStart, rangeChips } from "../charts.js";
-import { actions, esc, ago, cap, fmtDate, fmtKg, searchField, setsText } from "../ui.js";
+import { actions, esc, ago, cap, fmtDate, fmtKg, searchField, setsText, liftText, liftReps, plural } from "../ui.js";
 
 const METRICS = { e1rm: "Est. 1RM", top: "Heaviest", volume: "Set volume" };
 
@@ -37,15 +37,15 @@ function libraryList() {
   return favorite.length ? section("Favorites", favorite) + section("Other exercises", other) : section("", other);
 }
 
-/** A row of the Library: star, name, muscle, equipment and last session, and the estimated 1RM of that session. */
+/** A row of the Library: star, name, muscle, equipment and last session, and the best ever. */
 function libraryRow({ e, entries }) {
   const last = entries?.at(-1);
-  const est = last && e.increment > 0 ? exerciseSeries([last], exercise(e.id), bodyweight())[0].e1rm : 0;
+  const { best, measure } = last ? trackRecord(entries, exercise(e.id)) : {};
   return `
     <a href="#exercise-${e.id}">
       <div class="grow"><div class="title ellipsis">${starMark(e.id)} ${esc(e.name)}</div>
         <div class="small muted">${esc(cap(e.muscle))} · ${esc(e.equipment)}${last ? ` · ${ago(last.date)}` : ""}</div></div>
-      ${est ? `<div class="num" style="text-align:right"><b>${fmtKg(Math.round(est))} kg</b><div class="small muted">Est. 1RM</div></div>` : ""}
+      ${best ? `<div class="num" style="text-align:right;white-space:nowrap"><b>${liftText(best.value, measure, exercise(e.id))}</b><div class="small muted">Best</div></div>` : ""}
     </a>`;
 }
 
@@ -58,14 +58,14 @@ export function exerciseView(id) {
       <div class="small muted">${esc(pattern(id).label)} · ${esc(e.equipment)}</div>
       ${star(id)}
     </div>${muscleTags(id)}${cuesCard(id)}`;
-  const body = entries.length ? head + recordsCard(entries, e) + calculatorCard(id, entries, e) + chartCard(entries, e) + repTable(entries, e) + targetsCard(id, e) + recentList(entries)
+  const body = entries.length ? head + trackCards(entries, e) + targetsCard(id, e) + estimates(id, entries, e)
     : head + `<div class="empty">No sessions with this exercise yet</div>` + targetsCard(id, e);
   return { title: e.name, back: "#library", body };
 }
 
 /** The muscles the exercise trains as tags, each filled from the left by the share of a set that
  *  counts for that muscle in the weekly sets (see muscleShares). */
-function muscleTags(id) {
+export function muscleTags(id) {
   const tags = muscleShares(id, state.library).map(([m, share]) =>
     `<span class="muscle-tag" style="--share:${share * 100}%">${esc(cap(m))}</span>`).join("");
   return tags ? `<div class="muscle-tags">${tags}</div>` : "";
@@ -84,6 +84,59 @@ function cuesCard(id) {
         <ol>${cue.steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>
       </details>
     </section>`;
+}
+
+/** The exercise's track record: the best ever, every session in a chart, each new best with its date,
+ *  and the latest sessions. All of it is what was really lifted. */
+function trackCards(entries, e) {
+  const { measure, sessions, milestones, best } = trackRecord(entries, e);
+  if (!best) return recentList(entries, new Set());
+  const day = (d) => fmtDate(d, { day: "numeric", month: "short", year: "numeric" });
+  const lift = (value) => liftText(value, measure, e);
+  const last = sessions.at(-1);
+  const lastReps = liftReps(last.set.reps, measure);
+  const most = best.most ? `, up to ${plural(best.most.reps, "rep")} on ${day(best.most.date)}` : "";
+  const range = state.ui.exRange ?? "1Y";
+  const from = rangeStart(range);
+  const points = sessions.filter((p) => !from || p.date >= from)
+    .map((p) => ({ ...p, tip: `${day(p.date)}${p.isNew && p !== sessions[0] ? ", new best" : ""}: ${lift(p.value)}${measure === "kg" || measure === "help" ? ` × ${p.set.reps}` : ""}` }));
+  const row = (m) => {
+    const reps = liftReps(m.set.reps, measure);
+    return `
+    <a href="#session-${encodeURIComponent(m.sessionId)}"><div class="grow"><div class="title num">${lift(m.value)}${reps ? ` <span class="muted" style="font-weight:400">for ${reps}</span>` : ""}</div>
+      <div class="small muted">${day(m.date)}${m.most ? ` · later ${plural(m.most.reps, "rep")}` : ""}</div></div>
+      ${m.gain ? `<b class="num small mode-up">${measure === "help" ? "−" : "+"}${lift(m.gain).replace(/^\+| help$/g, "")}</b>` : `<span class="small muted">Start</span>`}</a>`;
+  };
+  const rows = milestones.slice().reverse().map(row);
+  return `
+    <section class="card best-card">
+      <div class="eyebrow">Your best</div>
+      <div class="best-lift num"><b>${lift(best.value)}</b>${liftReps(best.set.reps, measure) ? `<span>for ${liftReps(best.set.reps, measure)}</span>` : ""}</div>
+      <div class="small muted">${day(best.date)}${most}</div>
+      <div class="best-last small"><span class="muted">Last time, ${ago(last.date)}</span><b class="num">${lift(last.value)}${lastReps ? ` for ${lastReps}` : ""}</b></div>
+    </section>
+    <section class="card">
+      <div class="row"><div class="eyebrow grow">${{ kg: "Heaviest weight", help: "Least help", reps: "Most reps", sec: "Longest time" }[measure]} per workout</div>
+        <span class="small muted best-key"><i></i>New best</span></div>
+      ${lineChart(points, { from: from && points.length ? from : null })}
+      <div class="chips">${rangeChips("ex-range", range)}</div>
+    </section>
+    <div class="eyebrow section-title">Milestones</div>
+    <div class="list">${rows.slice(0, 5).join("")}</div>
+    ${rows.length > 5 ? `<details class="more"><summary>${rows.length - 5} earlier</summary><div class="list">${rows.slice(5).join("")}</div></details>` : ""}
+    ${recentList(entries, new Set(milestones.slice(1).map((m) => m.sessionId)))}`;
+}
+
+/** Everything calculated from the estimated one-rep max, folded away below the track record. */
+function estimates(id, entries, e) {
+  if (!entries.some((x) => x.sets.some((s) => s.reps > 0))) return "";
+  const { set, value } = records(entries, e, bodyweight()).e1rm;
+  const example = e.load === "none" && set.kg ? ` Yours: ${set.reps} × ${fmtKg(set.kg)} kg suggests about ${fmtKg(Math.round(value))} kg.` : "";
+  return `
+    <details class="more"><summary>Estimates and calculator</summary>
+      <p class="small muted" style="margin:0 4px 10px">Your one-rep max (1RM) is the most you could lift once. Spotter estimates it from sets with more reps.${example}</p>
+      ${recordsCard(entries, e)}${calculatorCard(id, entries, e)}${chartCard(entries, e)}${repTable(entries, e)}
+    </details>`;
 }
 
 /** Stat tiles of the exercise's records, each with the date it was set. */
@@ -227,17 +280,22 @@ function targetsCard(id, e) {
         <div class="grow">Weight step${own ? `<button class="tv-reset" data-action="increment-reset" data-id="${id}">Custom · Reset</button>` : ""}</div>
         <div class="mini-stepper">${step(-1)}<span class="num">${fmtKg(e.increment)} kg</span>${step(1)}</div>
       </div>
+      <div class="tv-row">
+        <div class="grow">Suggest this exercise</div>
+        <button class="chip small ${avoided(id) ? "" : "on"}" data-action="avoid" data-id="${id}">${avoided(id) ? "Off" : "On"}</button>
+      </div>
       ${e.equipment === "dumbbell" ? `<div class="small muted" style="margin-top:8px">Dumbbell weights are the total of both dumbbells.</div>` : ""}
     </section>`;
 }
 
-function recentList(entries) {
+/** The latest sessions, with those that brought a new best marked. */
+function recentList(entries, bests) {
   return `<div class="eyebrow section-title">Recent sessions</div><div class="list">${entries.slice(-8).reverse().map((x) => `
     <a href="#session-${encodeURIComponent(x.sessionId)}"><div class="grow"><div class="title">${fmtDate(x.date)}</div>
-      <div class="small muted">${esc(setsText(x.sets))}</div></div></a>`).join("")}</div>`;
+      <div class="small muted">${esc(setsText(x.sets.map(({ rir, ...set }) => set)))}</div></div>${bests.has(x.sessionId) ? `<b class="small mode-up" style="white-space:nowrap">New best</b>` : ""}</a>`).join("")}</div>`;
 }
 
-
+actions.avoid = ({ id }) => toggleAvoid(id);
 actions["lib-muscle"] = ({ m }) => { state.ui.muscle = m; };
 actions["lib-search"] = (_, el) => {
   state.ui.libQuery = el.value;

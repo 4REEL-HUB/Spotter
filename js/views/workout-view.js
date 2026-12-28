@@ -1,5 +1,6 @@
 // The workout screen: one card per exercise with its sets, its alternatives and any proposed
-// change, and below the cards an exercise for the muscle furthest behind this week.
+// change, and below the cards what to add (see suggest.js): in an empty workout the favorites, and in
+// every adaptive one a stack of suggestions. Cardio has cards of its own (see cardio.js).
 //
 // A set row shows its type (W, a number, D or M; tapping it opens a picker of the types), its
 // reps and weight as fields to type in, its RIR (tapping it opens a picker of 0 to 4+), and a
@@ -7,16 +8,18 @@
 // card expands or collapses while you train, so rows stay where they are. Tapping the exercise's
 // name drops down its alternatives; everything else about an exercise sits in its ⋯ menu.
 //
-// A workout of a built-in day is adaptive and shows proposed changes and the gap card. A workout
+// A workout of a built-in day is adaptive and shows proposed changes and suggestions. A workout
 // of the user's own template shows neither (see adaptive in workout.js).
 
 import { state, exercise, bodyweight, setWeight, saveActive, saveProgram } from "../state.js";
-import { template, targetFor, alternativeSections, proposeChange, plainBodyweight, favorites, SET_TYPES, SET_TYPE_LABEL } from "../program.js";
-import { beatsE1rm, muscleStats, muscleShares } from "../history.js";
-import { MUSCLES } from "../library.js";
-import { WEEKLY_SETS_GUIDE } from "./muscles.js";
+import { template, targetFor, alternativeSections, proposeChange, plainBodyweight, favorites, slotLabel, SET_TYPES, SET_TYPE_LABEL } from "../program.js";
+import { beatsE1rm } from "../history.js";
+import { WEEKLY_SETS_GUIDE, weekCard } from "./muscles.js";
+import { favoritesHtml, deckHtml } from "./suggest.js";
+import { cardioCard, cardioButtons } from "./cardio.js";
+import { mixedList } from "../cardio.js";
 import { logSet, undoSet, editSet, setEdited, setType, setWarmups, addSet, removeSet, removeExercise, swapExercise, addExercise, toggleSuperset,
-  moveExercise, saveAsTemplate, updateTemplate, finishWorkout, discardWorkout, localIso, adaptive } from "../workout.js";
+  moveInWorkout, saveAsTemplate, updateTemplate, finishWorkout, discardWorkout, localIso, adaptive } from "../workout.js";
 import { isUntouched } from "../carry.js";
 import { actions, ask, cap, choose, dropdown, esc, fmtKg, ago, since, setsText, icon, toast, linkButton } from "../ui.js";
 import { openSheet, closeSheet } from "./sheet.js";
@@ -33,7 +36,9 @@ export function workoutView() {
     return { title: "", body: "" };
   }
   const list = a.exercises;
-  const cards = list.map((entry, e) => card(entry, e) + (e < list.length - 1 ? supersetButton(e) : "")).join("");
+  const items = mixedList(a);
+  const cards = items.map(({ e, c }, i) => (e == null ? cardioCard(c) : card(list[e], e) + (items[i + 1]?.e != null ? supersetButton(e) : ""))).join("");
+  const free = !a.template;
   const weighed = state.weights[today()]?.kg;
   const body = `
     <label class="bw-row">
@@ -41,10 +46,14 @@ export function workoutView() {
       <input class="num" inputmode="decimal" placeholder="${fmtKg(bodyweight())}" value="${weighed ?? ""}" data-change="bw-today">
       <span class="small muted">kg</span>
     </label>
-    ${list.length ? cards : `<div class="empty">Add the exercises of this workout as you go.</div>`}
-    ${adaptive() ? gapCard() : ""}
-    <button class="btn block ${list.length ? "" : "primary"}" style="margin-top:12px" data-action="add-exercise">+ Add exercise</button>
-    <div class="row text-actions">
+    ${cards}
+    ${free ? favoritesHtml() : ""}
+    ${adaptive() ? deckHtml({ below: free ? Infinity : WEEKLY_SETS_GUIDE / 2, bodyweightOnly: !free && bodyweightOnly() }) : ""}
+    <button class="btn block" style="margin-top:12px" data-key="add-exercise" data-stay data-action="add-exercise">+ Add exercise</button>
+    <div class="eyebrow section-title" data-key="cardio-title">Add cardio</div>
+    ${cardioButtons()}
+    ${free ? weekCard(new Date(), true) : ""}
+    <div class="row text-actions" data-key="text-actions">
       ${!list.length ? "" : template(a.template)?.custom
         ? `<button class="link" data-action="update-template">Update template</button>`
         : `<button class="link" data-action="save-template">Save as template</button>`}
@@ -53,11 +62,17 @@ export function workoutView() {
     </div>`;
   return {
     title: a.name, mainClass: "workout", body,
-    right: `<span class="small muted num" id="elapsed"></span><a class="btn small" href="#today" aria-label="Minimize workout">Minimize</a><button class="btn small primary" data-action="finish">Finish</button>`,
+    right: `<span class="small muted num" id="elapsed"></span><button class="btn small primary" data-action="finish">Finish</button>`,
   };
 }
 
-actions["move-ex"] = ({ from, to }) => moveExercise(+from, +to);
+/** A tap on the top bar, anywhere but on its button. */
+actions.minimize = () => {
+  location.hash = "#today";
+  return "keep";
+};
+
+actions["move-ex"] = ({ from, to }) => moveInWorkout(+from, +to);
 
 const LABEL = { warmup: "W", drop: "D", myo: "M" };
 const typeOf = (set) => (set.warmup ? "warmup" : set.type ?? "");
@@ -84,11 +99,11 @@ function card(entry, e) {
       </div>`;
   }).join("");
   return `
-    <section class="ex-card ${entry.superset || state.active.exercises[e - 1]?.superset ? "superset" : ""}">
+    <section data-key="ex-${entry.ex}" class="ex-card ${entry.superset || state.active.exercises[e - 1]?.superset ? "superset" : ""}">
       <div class="ex-head">
         <div class="row" style="gap:8px">
           <button class="grip" data-drag=".ex-card" data-drag-action="move-ex" aria-label="Drag to reorder">${icon.grip}</button>
-          <div class="eyebrow grow">${esc(slot?.name ?? ex.muscle)} · ${work} sets · ${target.reps.join("–")} reps @ RIR ${target.rir.join("–")}</div>
+          <div class="eyebrow grow">${esc(slot?.name ? slotLabel(slot, entry.ex) : ex.muscle)} · ${work} sets · ${target.reps.join("–")} reps @ RIR ${target.rir.join("–")}</div>
           <button class="icon-btn" data-action="ex-menu" data-e="${e}" aria-label="Exercise options">${icon.more}</button>
         </div>
         <div class="row name-row">${starMark(entry.ex)}<button class="name" data-action="alts" data-e="${e}">${esc(ex.name)} ${icon.down}</button></div>
@@ -127,32 +142,7 @@ function changeHint(entry, e, slot) {
     </div>`;
 }
 
-/**
- * The major muscle with the fewest sets in the last 7 days and today's plan together, when it is
- * below half the weekly guide, with an exercise for it: the one you used most lately, and in a
- * workout of bodyweight exercises only, a bodyweight exercise.
- */
-function gapCard() {
-  const stats = muscleStats(state.sessions, state.library, new Date());
-  const planned = new Map();
-  for (const x of state.active.exercises) {
-    for (const [m, share] of muscleShares(x.ex, state.library)) planned.set(m, (planned.get(m) ?? 0) + share * x.sets.filter((s) => !s.warmup).length);
-  }
-  const [muscle, sets] = MUSCLES.map((m) => [m, (stats.get(m)?.sets7 ?? 0) + (planned.get(m) ?? 0)]).sort((a, b) => a[1] - b[1])[0];
-  if (sets >= WEEKLY_SETS_GUIDE / 2) return "";
-  const use = (id) => state.usage.get(id) ?? { recent: 0, total: 0 };
-  const pick = [...state.library.exercises.values()]
-    .filter((x) => x.muscle === muscle && !inWorkout().includes(x.id) && (!bodyweightOnly() || plainBodyweight(x.id)))
-    .sort((a, b) => use(b.id).recent - use(a.id).recent || use(b.id).total - use(a.id).total)[0];
-  if (!pick) return "";
-  return `
-    <section class="card proposal row">
-      <div class="grow small">Your <b>${esc(muscle)}</b> got ${fmtKg(sets)} sets in the last 7 days, counting today. Add ${esc(pick.name)}?</div>
-      <button class="btn small primary" data-action="add-gap" data-id="${pick.id}">Add</button>
-    </section>`;
-}
-
-const supersetButton = (e) => linkButton(state.active.exercises[e].superset, `data-action="superset" data-e="${e}"`);
+const supersetButton = (e) => linkButton(state.active.exercises[e].superset, `data-action="superset" data-e="${e}"`, `link-${state.active.exercises[e].ex}`);
 
 const setAt = ({ e, s }) => state.active.exercises[+e].sets[+s];
 /** Save an edit of a set; an edit of a logged set also replans the open sets after it. */
@@ -286,7 +276,6 @@ actions.keep = ({ e }) => {
   state.program.keep[state.active.exercises[+e].ex] = Date.now();
   return saveProgram();
 };
-actions["add-gap"] = ({ id }) => addExercise(id);
 actions.swap = ({ e }) => {
   const entry = state.active.exercises[+e];
   openSheet({

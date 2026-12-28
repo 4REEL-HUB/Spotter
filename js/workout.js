@@ -7,20 +7,29 @@ import { planExercise, nextSetWeight, warmupSets, finisherSets, nextTemplateId }
 import { state, exercise, bodyweight, saveActive, saveProgram, saveSessions } from "./state.js";
 import { splitWeighted } from "./strong.js";
 import { template, rotation, dayPlan, targetFor, restFor, warmupFor, setTrainingValue, ownTemplate, createTemplate, setTemplateSlots,
-  setSlotOption } from "./program.js";
+  setSlotOption, plainBodyweight } from "./program.js";
 import { afterSet, firstOpen as firstOpenIn } from "./rest.js";
 import { carryDown } from "./carry.js";
 import { toggleLink, moveLinked, removeLinked } from "./reorder.js";
 import { restChanged } from "./push.js";
+import { cleanCardio, minutesOf, mixedList } from "./cardio.js";
 
 export const suggestedTemplateId = () => nextTemplateId(rotation(), state.sessions);
 
-/** Today's plan for an exercise, with nSets working sets. */
+/** Exercises that are held: their reps are seconds. */
+const HOLDS = new Set(["plank", "side-plank"]);
+
+/** Today's plan for an exercise, with nSets working sets. A new exercise with only the body asks for
+ *  no weight. */
 export function planFor(id, nSets) {
-  return planExercise({
+  const plan = planExercise({
     ex: exercise(id), target: targetFor(id), history: state.index.get(id) ?? [],
     nSets, today: new Date(), bodyweight: bodyweight(), suggest: state.settings.suggest,
   });
+  if (plan.mode !== "new" || !plainBodyweight(id)) return plan;
+  const reps = HOLDS.has(id) ? 30 : plan.sets[0].reps;
+  return { ...plan, sets: plan.sets.map(() => ({ kg: 0, reps })),
+    reason: HOLDS.has(id) ? "New exercise: log the seconds you hold it as reps" : `New exercise: aim for ${reps} reps` };
 }
 
 function entryFor(id, slot, nSets = slot?.sets ?? 3) {
@@ -181,6 +190,24 @@ export function swapExercise(e, id) {
   return saveActive();
 }
 
+/** Move the item at position `from` of the list of exercises and cardio (see mixedList) to `to`. */
+export async function moveInWorkout(from, to) {
+  const a = state.active;
+  const list = mixedList(a);
+  const { e } = list[from];
+  list.splice(to, 0, ...list.splice(from, 1));
+  const cardio = a.cardio ?? [];
+  let before = 0;
+  const placed = [];
+  for (const x of list) {
+    if (x.c == null) before += 1;
+    else placed.push({ ...cardio[x.c], at: before });
+  }
+  a.cardio = placed;
+  if (e != null) await moveExercise(e, list.filter((x) => x.e != null).findIndex((x) => x.e === e));
+  await saveActive();
+}
+
 /** Move the exercise at position `from` to position `to`. Superset links that the move would split or tangle are cleared. */
 export async function moveExercise(from, to) {
   if (from === to) return;
@@ -200,6 +227,7 @@ export function addExercise(id) {
 
 export function removeExercise(e) {
   const list = state.active.exercises;
+  for (const c of state.active.cardio ?? []) if (c.at > e) c.at -= 1;
   removeLinked(list, e);
   state.active.focus = list.length ? firstOpen(Math.min(e, list.length - 1)) : null;
   return saveActive();
@@ -268,14 +296,16 @@ export async function finishWorkout() {
       sets: x.sets.filter((s) => s.done).map(({ kg, reps, rir, warmup, type }) => ({
         kg: kg ?? 0, reps, ...(rir != null && !warmup ? { rir } : {}), ...(warmup ? { warmup } : {}), ...(type ? { type } : {}) })) }))
     .filter((x) => x.sets.length);
+  const cardio = cleanCardio((a.cardio ?? []).map((c) => ({ kind: c.kind, min: minutesOf(c) })));
   const session = { id: a.id, start: a.start, name: a.name, template: a.template,
-    durationMin: Math.round((Date.now() - new Date(a.start)) / 60000), source: "app", exercises };
+    durationMin: Math.round((Date.now() - new Date(a.start)) / 60000), source: "app", ...(cardio.length ? { cardio } : {}), exercises };
+  const logged = exercises.length || cardio.length;
 
   splitWeighted([session]);
-  if (exercises.length) await saveSessions([session]);
+  if (logged) await saveSessions([session]);
   state.active = null;
   await saveActive();
-  return exercises.length ? session : null;
+  return logged ? session : null;
 }
 
 export async function discardWorkout() {

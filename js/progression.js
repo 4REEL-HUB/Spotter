@@ -131,7 +131,7 @@ export function planExercise({ ex, target, history, nSets, today, bodyweight: bw
   const mode = next.kg === topKg ? "reps" : (next.kg - topKg) * heavier(ex) > 0 ? "up" : "down";
   const reason = mode === "up" ? `${heavier(ex) > 0 ? "+" : "−"}${ex.increment} kg, ${next.reps} reps: the smallest step up from last time`
     : mode === "reps" ? `Same weight, ${next.reps} reps: the smallest step up from last time`
-    : `${ex.increment} kg lighter: last time's first set fell short of ${lo} reps at RIR ${rirLo}`;
+    : `Suggestion: ${next.kg} kg for ${next.reps} reps, to build up from there`;
   return { mode, sets: sets(next.kg, reps), rir: rirLo, reason };
 }
 
