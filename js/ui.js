@@ -34,11 +34,11 @@ export const cap = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 export const fmtDate = (d, opts = { weekday: "short", day: "numeric", month: "short" }) => d.toLocaleDateString(undefined, opts);
 export const fmtClock = (s) => `${s < 0 ? "+" : ""}${Math.floor(Math.abs(s) / 60)}:${String(Math.floor(Math.abs(s) % 60)).padStart(2, "0")}`;
 
-/** "68 kg × 8, 8, 7" when all sets share a weight, else "68×8, 64×9". */
+/** "8, 8, 7 × 68 kg" when all sets share a weight, else "8 × 68 kg, 9 × 64 kg". */
 export function setsText(sets) {
   if (!sets.length) return "";
   const same = sets.every((s) => s.kg === sets[0].kg);
-  const body = same ? `${fmtKg(sets[0].kg)} kg × ${sets.map((s) => s.reps).join(", ")}` : sets.map((s) => `${fmtKg(s.kg)}×${s.reps}`).join(", ");
+  const body = same ? `${sets.map((s) => s.reps).join(", ")} × ${fmtKg(sets[0].kg)} kg` : sets.map((s) => `${s.reps} × ${fmtKg(s.kg)} kg`).join(", ");
   const rirs = sets.map((s) => s.rir).filter((r) => r != null);
   return rirs.length ? `${body} @ RIR ${rirs.join("/")}` : body;
 }
@@ -56,7 +56,7 @@ export const icon = {
   library: svg("M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5v14zM6.5 17A2.5 2.5 0 0 0 4 19.5 2.5 2.5 0 0 0 6.5 22H20v-5"),
   muscles: svg("M22 12h-4l-3 9L9 3l-3 9H2"),
   progress: svg("M3 3v18h18M7 14l4-4 3 3 6-7"),
-  settings: svg("M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"),
+  settings: svg("M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2zM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"),
   check: svg("M20 6 9 17l-5-5"),
   swap: svg("m16 3 4 4-4 4M20 7H4M8 21l-4-4 4-4M4 17h16"),
   down: svg("m6 9 6 6 6-6"),
@@ -82,7 +82,7 @@ actions["search-clear"] = (_, el) => {
 };
 
 /** Show an element over the page, with the keyboard closed so that it does not cover the element. */
-function overlay(el) {
+export function overlay(el) {
   document.activeElement?.blur();
   document.body.append(el);
 }

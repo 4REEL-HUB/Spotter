@@ -56,7 +56,7 @@ let requested = false;
 function prepare(rest) {
   const next = state.active.focus && state.active.exercises[state.active.focus.e];
   const set = next?.sets[state.active.focus.s];
-  const message = { title: "Rest is over", body: next ? `Next: ${exercise(next.ex).name}${set?.kg != null ? `, ${fmtKg(set.kg)} kg × ${set.reps}` : ""}` : "" };
+  const message = { title: "Rest is over", body: next ? `Next: ${exercise(next.ex).name}${set?.kg != null ? `, ${set.reps} × ${fmtKg(set.kg)} kg` : ""}` : "" };
   return encryptPush(new TextEncoder().encode(JSON.stringify(message)), device.push.keys)
     .then((body) => { prepared = { at: rest.endsAt, body: toBase64(body) }; });
 }

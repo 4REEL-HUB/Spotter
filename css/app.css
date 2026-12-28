@@ -89,6 +89,7 @@ header.top {
   display: flex; align-items: center; gap: 12px;
 }
 header.swipe-down, .mini { touch-action: none; -webkit-user-drag: none; }
+header.top.swipe-down { padding-top: calc(env(safe-area-inset-top) + 20px); }
 header .grabber { position: absolute; top: calc(env(safe-area-inset-top) + 4px); left: 50%; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: var(--line); }
 header.top h1 { font-size: 22px; margin: 0; flex: 1; letter-spacing: -0.01em; }
 header.top .back { font-size: 17px; color: var(--accent-text); padding: 8px 8px 8px 0; text-decoration: none; white-space: nowrap; }
@@ -129,6 +130,15 @@ nav.tabs a {
 nav.tabs a.on { color: var(--text); }
 nav.tabs a.on svg { color: var(--accent-text); }
 nav.tabs svg { width: 24px; height: 24px; }
+
+/* Layers with a copy of a page, for a change of page (see js/app.js). To another tab, the new page comes
+   in from the side of its tab, and the old one, .leaving, goes out on the other side. The workout
+   screen, .raised, moves up and down over the page .behind it. */
+#app { overflow-x: clip; }
+.layer { position: fixed; inset: 0; max-width: 560px; margin: 0 auto; overflow: hidden; pointer-events: none; }
+.leaving { z-index: 4; }
+.behind { z-index: 14; background: var(--bg); }
+.raised { z-index: 15; background: var(--bg); border-radius: 20px 20px 0 0; box-shadow: 0 0 24px rgb(0 0 0 / 0.25); }
 
 /* Cards and lists */
 .card { background: var(--surface); border-radius: var(--radius); padding: 16px; margin: 12px 0; }
@@ -187,6 +197,8 @@ nav.tabs svg { width: 24px; height: 24px; }
 .stat b { display: block; font-size: 22px; letter-spacing: -0.02em; }
 .stat span { font-size: 12px; color: var(--muted); }
 
+a.stat { color: inherit; text-decoration: none; }
+
 /* Today */
 .plan-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 10px 0; border-top: 1px solid var(--line); }
 .plan-row:first-of-type { border-top: 0; }
@@ -201,7 +213,7 @@ nav.tabs svg { width: 24px; height: 24px; }
 .ex-head .last { font-size: 13px; color: var(--muted); margin-top: 2px; }
 .ex-head .reason { font-size: 13px; margin-top: 4px; }
 .set {
-  position: relative; overflow: hidden; display: grid; grid-template-columns: 48px minmax(0, 1fr) 14px minmax(0, 0.8fr) 62px 52px;
+  position: relative; overflow: hidden; display: grid; grid-template-columns: 48px minmax(0, 0.8fr) 14px minmax(0, 1fr) 62px 52px;
   align-items: center; min-height: 54px; border-top: 1px solid var(--line); background: var(--surface);
 }
 .set.static { display: block; }
@@ -242,7 +254,13 @@ a.btn { text-decoration: none; }
 .set.t-warmup .set-type { color: var(--return); }
 .set.t-drop .set-type, .set.t-myo .set-type, .idx-btn.fin { color: var(--accent-text); }
 .set.next { box-shadow: inset 3px 0 0 var(--accent); }
-.split-row { width: 100%; text-align: left; }
+/* The split card: its list slides out from under the row at the top while the card grows. The list
+   keeps to the bottom of the space that opens, so the row uncovers it from below. */
+.card.split { padding: 0; overflow: hidden; }
+.split-row { width: 100%; text-align: left; padding: 16px; }
+.split-body { display: flex; flex-direction: column; justify-content: flex-end; height: 0; overflow: hidden; visibility: hidden; }
+.split.open .split-body { height: auto; visibility: visible; }
+.split-body .list { flex: none; margin: 0; border-radius: 0; border-top: 1px solid var(--line); }
 .set .idx { font-size: 13px; font-weight: 700; color: var(--muted); text-align: center; }
 .set.warm .idx { color: var(--return); }
 .set.fin .idx { color: var(--accent-text); }
@@ -333,6 +351,28 @@ body:has(.sheet-bg, .dropdown-bg) { overflow: hidden; }
 .search-box .clear { position: absolute; inset: 0 0 0 auto; width: 44px; display: grid; place-items: center; color: var(--muted); }
 .search-box .clear svg { width: 18px; height: 18px; }
 .search-box .search:placeholder-shown + .clear { display: none; }
+
+/* The workout calendar (js/views/calendar.js) */
+.sheet.calendar {
+  --height: calc(66dvh + env(safe-area-inset-top));
+  align-self: flex-start; height: var(--height); max-height: none; display: flex; flex-direction: column; overflow: hidden;
+  padding: calc(env(safe-area-inset-top) + 16px) 16px 0; border-radius: 0 0 20px 20px;
+}
+.cal-head { user-select: none; -webkit-user-select: none; }
+/* Tall enough for a thumb, and clear of the bottom edge of the phone when the calendar fills the screen. */
+.cal-foot {
+  flex: none; margin: 0 -16px; padding: 14px 0 max(0px, var(--height) - 100dvh + env(safe-area-inset-bottom)); touch-action: none; cursor: ns-resize;
+}
+.calendar .grabber { margin: 0 auto 13px; }
+.cal-month { padding-bottom: 12px; }
+.cal-month .eyebrow { padding: 8px 4px; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); row-gap: 4px; text-align: center; }
+.cal-week { padding: 12px 0 6px; }
+.cal-day { padding: 4px 0; color: var(--muted); }
+.cal-day.on { color: var(--text); font-weight: 700; }
+.cal-check { display: grid; place-items: center; width: 20px; height: 20px; margin: 2px auto 0; border-radius: 50%; }
+.cal-day.on .cal-check { background: var(--accent); color: var(--accent-ink); }
+.cal-check svg { width: 12px; height: 12px; stroke-width: 3.5; }
 
 /* Muscles */
 .muscles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }

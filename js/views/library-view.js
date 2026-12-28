@@ -96,9 +96,9 @@ function recordsCard(entries, e) {
   return `
     <div class="stats two">
       ${tile(`Est. 1RM now${bw}`, `${fmtKg(Math.round(current))} kg`, `last session, ${ago(entries.at(-1).date)}`)}
-      ${tile("Best est. 1RM", `${fmtKg(Math.round(r.e1rm.value))} kg`, `${fmtKg(r.e1rm.set.kg)} × ${r.e1rm.set.reps} · ${when(r.e1rm)}`)}
-      ${e.load === "subtract" ? "" : tile("Heaviest weight", `${fmtKg(r.heaviest.value)} kg`, `× ${r.heaviest.set.reps} · ${when(r.heaviest)}`)}
-      ${tile("Best set volume", `${compact(r.bestSet.value)} kg`, `${fmtKg(r.bestSet.set.kg)} × ${r.bestSet.set.reps} · ${when(r.bestSet)}`)}
+      ${tile("Best est. 1RM", `${fmtKg(Math.round(r.e1rm.value))} kg`, `${r.e1rm.set.reps} × ${fmtKg(r.e1rm.set.kg)} kg · ${when(r.e1rm)}`)}
+      ${e.load === "subtract" ? "" : tile("Heaviest weight", `${fmtKg(r.heaviest.value)} kg`, `${r.heaviest.set.reps} reps · ${when(r.heaviest)}`)}
+      ${tile("Best set volume", `${compact(r.bestSet.value)} kg`, `${r.bestSet.set.reps} × ${fmtKg(r.bestSet.set.kg)} kg · ${when(r.bestSet)}`)}
       ${tile("Sessions", entries.length, `since ${fmtDate(entries[0].date, { month: "short", year: "numeric" })}`)}
     </div>`;
 }
@@ -208,7 +208,7 @@ function repTable(entries, e) {
     <div class="eyebrow section-title">Rep records</div>
     <p class="small muted" style="margin:0 4px 6px">Best is the heaviest weight you lifted for at least that many reps. Estimated is the maximum
       for exactly that many reps to failure from your best estimated one-rep max of ${fmtKg(Math.round(r.e1rm.value * 2) / 2)} kg
-      (${fmtKg(r.e1rm.set.kg)} kg × ${r.e1rm.set.reps}, ${when(r.e1rm.date)}). Highlighted rows are where your best has reached the estimate.</p>
+      (${r.e1rm.set.reps} × ${fmtKg(r.e1rm.set.kg)} kg, ${when(r.e1rm.date)}). Highlighted rows are where your best has reached the estimate.</p>
     <div class="list rep-table">
       <div class="small muted"><span class="rep-n">Reps</span><span class="grow">Best</span><span>Estimated</span></div>
       ${rows}</div>`;

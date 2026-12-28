@@ -2,7 +2,7 @@
 // change, and below the cards an exercise for the muscle furthest behind this week.
 //
 // A set row shows its type (W, a number, D or M; tapping it opens a picker of the types), its
-// weight and reps as fields to type in, its RIR (tapping it opens a picker of 0 to 4+), and a
+// reps and weight as fields to type in, its RIR (tapping it opens a picker of 0 to 4+), and a
 // check mark that logs or undoes the set. Swiping a row to the left reveals Delete. Nothing in a
 // card expands or collapses while you train, so rows stay where they are. Tapping the exercise's
 // name drops down its alternatives; everything else about an exercise sits in its ⋯ menu.
@@ -77,7 +77,7 @@ function card(entry, e) {
     return `
       <div class="set ${type ? `t-${type}` : ""} ${set.done ? "done" : ""} ${next ? "next" : ""}" data-swipe>
         <button class="set-type" data-action="set-type" data-e="${e}" data-s="${s}" aria-label="Change set type">${LABEL[type] ?? ++n}</button>
-        ${field("kg", set.kg == null ? null : fmtKg(set.kg), "Weight in kg")}<span class="times">×</span>${field("reps", set.reps, "Reps")}
+        ${field("reps", set.reps, "Reps")}<span class="times">×</span>${field("kg", set.kg == null ? null : fmtKg(set.kg), "Weight in kg")}
         ${type ? "<span></span>" : `<button class="rir-btn" data-action="rir-step" data-e="${e}" data-s="${s}">RIR ${set.rir ?? "–"}${set.rir === 4 ? "+" : ""}</button>`}
         <button class="tick" data-action="tick" data-e="${e}" data-s="${s}" aria-label="${set.done ? "Undo set" : "Log set"}">${set.done ? icon.check : ""}</button>
         <button class="swipe-del" data-action="remove-set" data-e="${e}" data-s="${s}">Delete</button>

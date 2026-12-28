@@ -55,15 +55,17 @@ export function today() {
   const body = `
     ${welcome}
     <div class="stats two">
-      <div class="stat"><b class="num">${!last ? "–" : since(new Date(last.start)) === "0 d" ? "today" : `${since(new Date(last.start))} ago`}</b><span>last workout</span></div>
-      <div class="stat"><b class="num">${perWeek.toFixed(1)}</b><span>workouts per week, last 4 weeks</span></div>
+      <a class="stat" ${last ? `href="#session-${encodeURIComponent(last.id)}"` : ""}><b class="num">${!last ? "–" : since(new Date(last.start)) === "0 d" ? "today" : `${since(new Date(last.start))} ago`}</b><span>last workout</span></a>
+      <a class="stat" href="#history" data-action="history-calendar"><b class="num">${perWeek.toFixed(1)}</b><span>workouts per week, last 4 weeks</span></a>
     </div>
-    <button class="card row split-row" data-action="toggle-splits">
-      <div class="grow"><div class="eyebrow">Split</div><b>${esc(split.name)}</b>
-        <span class="small muted"> · ${esc(split.perWeek)} a week</span></div>
-      <span class="small link-text">${state.ui.showSplits ? "Close" : "Change"}</span>
-    </button>
-    ${state.ui.showSplits ? splitList() : ""}
+    <section class="card split ${state.ui.showSplits ? "open" : ""}">
+      <button class="row split-row" data-action="toggle-splits" aria-expanded="${Boolean(state.ui.showSplits)}">
+        <div class="grow"><div class="eyebrow">Split</div><b>${esc(split.name)}</b>
+          <span class="small muted"> · ${esc(split.perWeek)} a week</span></div>
+        <span class="small link-text">${state.ui.showSplits ? "Close" : "Change"}</span>
+      </button>
+      <div class="split-body">${splitList()}</div>
+    </section>
     <section class="card" id="plan">
       <div class="row">
         <div class="grow">
@@ -106,7 +108,10 @@ actions.panel = async ({ id }) => {
     { key: "edit", label: "Edit" },
   ]);
   if (pick === "start") return actions.start({ id });
-  if (pick === "resume") location.hash = "#workout";
+  if (pick === "resume") {
+    location.hash = "#workout";
+    return "keep";
+  }
   if (pick === "plan") {
     state.ui.day = id;
     window.scrollTo(0, 0);
@@ -152,20 +157,43 @@ export function templateView(id) {
 }
 
 actions["pick-day"] = ({ id }) => { state.ui.day = id; };
-actions["toggle-splits"] = () => { state.ui.showSplits = !state.ui.showSplits; };
-actions["pick-split"] = async ({ id }) => {
+/** Open or close the list of splits in its card. It changes the page in place, without a render,
+ *  so that the card can animate (see .split in css/app.css). */
+function showSplits(card, open) {
+  const body = card.querySelector(".split-body");
+  const from = body.offsetHeight;
+  body.getAnimations().forEach((a) => a.cancel());
+  state.ui.showSplits = open;
+  card.classList.toggle("open", open);
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const frame = (height) => ({ height: `${height}px`, visibility: "visible" });
+    body.animate([frame(from), frame(body.offsetHeight)], { duration: 200, easing: "ease-out" });
+  }
+  card.querySelector(".split-row").setAttribute("aria-expanded", open);
+  card.querySelector(".link-text").textContent = open ? "Close" : "Change";
+}
+actions["toggle-splits"] = (_, el) => {
+  showSplits(el.closest(".split"), !state.ui.showSplits);
+  return "keep";
+};
+actions["pick-split"] = async ({ id }, el) => {
+  const card = el.closest(".split");
   state.program.split = id;
-  Object.assign(state.ui, { showSplits: false, day: null });
+  state.ui.day = null;
+  showSplits(card, false);
   await saveProgram();
+  await Promise.allSettled(card.getAnimations({ subtree: true }).map((a) => a.finished));
 };
 actions.start = async ({ id }) => {
   await startWorkout(id);
   state.ui.day = null;
   location.hash = "#workout";
+  return "keep";
 };
 actions["start-empty"] = async () => {
   await startWorkout(null);
   location.hash = "#workout";
+  return "keep";
 };
 actions["new-template"] = async () => {
   const id = createTemplate("New template");

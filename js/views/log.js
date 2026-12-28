@@ -8,17 +8,18 @@ import { SET_TYPES, SET_TYPE_LABEL } from "../program.js";
 import { isWorking, workingSets, addWorkingSet } from "../workout.js";
 import { editor } from "./editor.js";
 import { starMark } from "./star.js";
+import "./calendar.js";
 
 const PAGE = 30;
 /** "W", "D" or "M" for warm-ups, drop sets and myo-reps mini-sets; working sets are numbered. */
 const setLabel = (x) => (x.warmup ? "W" : x.type === "drop" ? "D" : x.type === "myo" ? "M" : null);
 const time = (d) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
-/** A set in words: "100 kg × 5", "+10 kg × 8" for added weight, "12 reps" without weight. */
+/** A set in words: "5 × 100 kg", "8 × +10 kg" for added weight, "12 reps" without weight. */
 function setText(s, ex) {
   if (!s) return "";
   if (!s.kg) return `${s.reps} reps`;
-  return `${ex?.load === "add" ? "+" : ex?.load === "subtract" ? "−" : ""}${fmtKg(s.kg)} kg × ${s.reps}`;
+  return `${s.reps} × ${ex?.load === "add" ? "+" : ex?.load === "subtract" ? "−" : ""}${fmtKg(s.kg)} kg`;
 }
 
 export function historyView() {
@@ -54,7 +55,7 @@ export function historyView() {
       </a>`);
   }
   const more = state.sessions.length > shown.length ? `<button class="btn block" data-action="more-history">Show more</button>` : "";
-  return { title: "History", tab: "log", body: parts.join("") + more };
+  return { title: "History", tab: "log", body: `<button class="btn block" style="margin-top:8px" data-action="calendar">Show calendar</button>` + parts.join("") + more };
 }
 
 /** The screen after finishing a workout: its number, its stats and its records. */
@@ -137,7 +138,7 @@ function viewCard(e, prs) {
   const rows = e.sets.map((x) => `
     <div class="set static ${x.warmup ? "warm" : ""} ${x.type ? "fin" : ""}"><div class="set-main">
       <span class="idx">${setLabel(x) ?? ++n}</span>
-      <span class="val num">${fmtKg(x.kg)} kg × ${x.reps}</span>
+      <span class="val num">${x.reps} × ${fmtKg(x.kg)} kg</span>
       <span class="rir">${x.rir != null ? `RIR ${x.rir}` : ""}</span>
       <span class="e1rm num">${ex && !x.warmup && !x.type ? `1RM ${Math.round(setE1rm(x, ex, bodyweight()))}` : ""}</span>
     </div></div>`).join("");
@@ -149,14 +150,14 @@ function viewCard(e, prs) {
       ${e.note ? `<div class="small muted">${esc(e.note)}</div>` : ""}</div>${rows}</section>`;
 }
 
-/** The sets of exercise i, each with its type, weight, reps and RIR. */
+/** The sets of exercise i, each with its type, reps, weight and RIR. */
 function setRows(e, i) {
   const field = (s, f, value) => `<input class="cell num" inputmode="decimal" value="${value ?? ""}" placeholder="–" data-change="s-set" data-e="${i}" data-s="${s}" data-f="${f}">`;
   let n = 0;
   return e.sets.map((x, s) => `
     <div class="edit-set">
       <button class="idx-btn ${x.warmup ? "warm" : ""} ${x.type ? "fin" : ""}" data-action="s-type" data-e="${i}" data-s="${s}" aria-label="Change set type">${setLabel(x) ?? ++n}</button>
-      ${field(s, "kg", x.kg)}<span class="muted">kg ×</span>${field(s, "reps", x.reps)}<span class="muted">RIR</span>${field(s, "rir", x.rir)}
+      ${field(s, "reps", x.reps)}<span class="muted">×</span>${field(s, "kg", x.kg)}<span class="muted">kg · RIR</span>${field(s, "rir", x.rir)}
       <button class="icon-btn" data-action="s-del-set" data-e="${i}" data-s="${s}" aria-label="Remove set">✕</button>
     </div>`).join("");
 }

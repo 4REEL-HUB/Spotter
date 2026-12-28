@@ -14,57 +14,177 @@ import { startSync } from "./sync.js";
 import { sheetHtml } from "./views/sheet.js";
 import { needsTap, playSound, startSound } from "./sounds.js";
 import { beginReorder } from "./reorder.js";
+import { onPull, FLICK } from "./pull.js";
 import { loadDevice, restChanged } from "./push.js";
 
 const root = document.getElementById("app");
 const TABS = [["today", "#today", "Today"], ["log", "#history", "History"], ["progress", "#progress", "Progress"],
   ["muscles", "#muscles", "Muscles"], ["library", "#library", "Library"]];
 
+/** The tab that each page belongs to, by its place in the bar, for the direction of a change of page. The
+ *  pages without a tab, such as Settings and a workout in progress, come in without a slide. */
+const PAGE_TAB = { today: 0, template: 0, history: 1, session: 1, progress: 2, body: 2, tracked: 2, muscles: 3, library: 4, exercise: 4 };
+const tabOf = (hash) => PAGE_TAB[/^#([a-z]+)/.exec(hash)?.[1]];
+const SLIDE = { duration: 200, easing: "ease-out" };
+
 // Where each page was left on the way here, so that Back returns to that page at the same height.
 const trail = [];
+
+// The pages of the tabs are drawn ahead, while the app is idle, so that a tap on a tab shows its page at
+// once. Every action, sync and return to the app discards them, and so does AHEAD_MS, since pages say
+// how long ago something was.
+const TAB_VIEW = { today, history: historyView, progress: progressView, muscles: musclesView, library: libraryView };
+const AHEAD_MS = 60000;
+const IDLE_MS = 400;
+const ahead = new Map();
+let idle = 0;
+
+function tabView(name) {
+  const ready = ahead.get(name);
+  if (ready && Date.now() - ready.at < AHEAD_MS) return ready.view;
+  const view = TAB_VIEW[name]();
+  ahead.set(name, { view, at: Date.now() });
+  return view;
+}
+/** Discard the pages drawn ahead. */
+function outdated() {
+  ahead.clear();
+  clearTimeout(idle);
+}
+/** Draw the pages of the other tabs ahead, one at a time, once nothing has happened for a moment. */
+function drawAhead(wait = IDLE_MS) {
+  clearTimeout(idle);
+  if (location.hash === "#workout" || document.hidden) return;
+  const name = Object.keys(TAB_VIEW).find((n) => !ahead.has(n) || Date.now() - ahead.get(n).at >= AHEAD_MS);
+  if (name) idle = setTimeout(() => { tabView(name); drawAhead(50); }, wait);
+}
 
 // Routes are plain names such as #history, or a name and an id such as #session-<id>.
 function route() {
   const [, page, id] = location.hash.match(/^#([a-z]+)(?:-(.+))?$/) ?? [];
   switch (page) {
     case "workout": return workoutView();
-    case "history": return historyView();
+    case "history": return tabView("history");
     case "session": return sessionView(decodeURIComponent(id));
     case "done": return summaryView(decodeURIComponent(id));
-    case "library": return libraryView();
+    case "library": return tabView("library");
     case "exercise": return exerciseView(id);
-    case "muscles": return musclesView();
-    case "progress": return progressView();
+    case "muscles": return tabView("muscles");
+    case "progress": return tabView("progress");
     case "body": return bodyView();
     case "tracked": return trackedView();
     case "template": return templateView(id);
     case "setup": return settingsView();
-    default: return today();
+    default: return tabView("today");
   }
 }
 
-export function render() {
-  const view = route();
-  if (view.tab) trail.length = 0;
-  const workout = location.hash === "#workout";
-  const minimized = Boolean(state.active) && !workout;
+/** The HTML of a page: its header and content, the tabs, and the mini bar or rest timer of a workout. */
+function layout(view, workout) {
   const nav = workout ? "" : `<nav class="tabs">${TABS.map(([tab, href, label]) =>
     `<a href="${href}" class="${view.tab === tab ? "on" : ""}">${icon[tab]}${label}</a>`).join("")}</nav>`;
-  document.querySelector(".tip")?.remove();
-  root.classList.toggle("has-mini", minimized);
-  root.innerHTML = `
+  return `
     <header class="top ${workout ? "swipe-down" : ""}">
       ${workout ? `<div class="grabber" aria-hidden="true"></div>` : ""}
       ${view.back ? `<a class="back" href="${esc(trail.at(-1)?.hash ?? view.back)}">‹ Back</a>` : ""}
       <h1 class="ellipsis">${esc(view.title)}</h1>${view.right ?? (view.tab ? settingsLink() : "")}
     </header>
     <main class="${view.mainClass ?? ""}">${view.body}</main>
-    ${minimized ? miniBar() : ""}
+    ${state.active && !workout ? miniBar() : ""}
     ${nav}
-    ${workout ? timerHtml() : ""}
-    ${sheetHtml()}`;
-  tick();
+    ${workout ? timerHtml() : ""}`;
 }
+
+export function render() {
+  const view = route();
+  if (view.tab) trail.length = 0;
+  const workout = location.hash === "#workout";
+  document.querySelector(".tip")?.remove();
+  root.classList.toggle("has-mini", Boolean(state.active) && !workout);
+  root.innerHTML = layout(view, workout) + sheetHtml();
+  tick();
+  drawAhead();
+}
+
+const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** A layer over the app, of a class of the stylesheet, that shows `page` scrolled by y. */
+function layer(name, page, y) {
+  const el = document.createElement("div");
+  el.className = `layer ${name}`;
+  el.append(...page);
+  const main = el.querySelector("main");
+  if (main) main.style.marginTop = `${-y}px`;
+  el.querySelector("header").style.position = "relative";
+  return el;
+}
+
+/** A layer with the page on the screen, or the parts of it that match `parts`, taken out of the app,
+ *  which is then drawn anew. */
+const takePage = (name, parts = ":not(.sheet-bg)") => layer(name, [...root.children].filter((el) => el.matches(parts)), scrollY);
+
+/** A layer with a copy of the page on the screen. */
+function copyPage(name, y = scrollY) {
+  return layer(name, [...root.children].filter((el) => !el.matches(".sheet-bg")).map((el) => {
+    const copy = el.cloneNode(true);
+    const values = el.querySelectorAll("input");
+    copy.querySelectorAll("input").forEach((input, i) => { input.value = values[i].value; });
+    return copy;
+  }), y);
+}
+
+/** Slide the new page in from the right (side 1) or the left (side -1), and the old one out. */
+function slide(old, side) {
+  const width = root.offsetWidth;
+  for (const el of root.querySelectorAll(":scope > header, :scope > main")) {
+    el.animate([{ transform: `translateX(${side * width}px)` }, { transform: "none" }], SLIDE);
+  }
+  document.body.append(old);
+  const out = [{ transform: "none" }, { transform: `translateX(${-side * width}px)` }];
+  Promise.allSettled([...old.children].map((el) => el.animate(out, SLIDE).finished)).then(() => old.remove());
+}
+
+// The workout screen lies over the page behind it like a sheet: it comes up when it opens, and folds
+// down into the mini bar when it is minimized or pulled down by its header. A copy of it moves, in a
+// layer over the app, so that the screen itself can be used at once.
+const FOLD = { duration: 150, easing: "ease-out" };
+const DOWN = "translateY(100%)";
+let pulled = null;  // while the workout is pulled down: its copy, and the page shown behind it
+
+/** Raise the workout screen, which is drawn, over a copy of the page before it. */
+function raise(behind, y) {
+  const sheet = copyPage("raised", y);
+  document.body.append(behind, sheet);
+  sheet.animate([{ transform: DOWN }, { transform: "none" }], FOLD).finished.catch(() => {}).then(() => { sheet.remove(); behind.remove(); });
+}
+
+/** Fold a copy of the workout screen down, from where it is, over the page that is drawn. */
+function fold(sheet) {
+  document.body.append(sheet);
+  sheet.animate([{}, { transform: DOWN }], { ...FOLD, fill: "forwards" }).finished.catch(() => {}).then(() => sheet.remove());
+}
+
+onPull(document, "#app > header.swipe-down", 1, {
+  start: () => {
+    document.activeElement?.blur();
+    const page = document.createElement("div");
+    page.innerHTML = layout(tabView("today"), false);
+    const last = trail.at(-1);
+    pulled = { sheet: copyPage("raised"), behind: layer("behind", [...page.children], last?.hash === "#today" ? last.y : 0) };
+    document.body.append(pulled.behind, pulled.sheet);
+    tick();
+  },
+  move: (d) => { pulled.sheet.style.transform = `translateY(${d}px)`; },
+  end: (d, speed) => {
+    const { sheet, behind } = pulled;
+    if (speed > FLICK || d > innerHeight / 5) {
+      location.hash = "#today";
+      return;
+    }
+    pulled = null;
+    sheet.animate([{}, { transform: "none" }], { ...FOLD, fill: "forwards" }).finished.catch(() => {}).then(() => { sheet.remove(); behind.remove(); });
+  },
+});
 
 /** The bar above the tabs that stands in for a workout in progress while the user browses. */
 const miniBar = () => `
@@ -81,8 +201,11 @@ const miniBar = () => `
 async function dispatch(name, el, event) {
   const handler = actions[name];
   if (!handler) return;
+  outdated();
   const result = await handler({ ...el.dataset }, el, event);
+  outdated();
   if (result !== "keep") render();
+  else drawAhead();
 }
 
 // A grip (data-drag) starts a drag; its data-drag-action receives the old and new position and
@@ -97,12 +220,11 @@ document.addEventListener("pointerdown", (event) => {
   });
 });
 
-// A swipe down on the header of a workout minimizes it, a swipe up on the mini bar brings it back,
-// and a swipe down on the head of a sheet closes the sheet. All three have touch-action: none in the
-// stylesheet, so the swipe does not scroll the page.
+// A swipe up on the mini bar brings the workout back, and a swipe down on the head of a sheet closes
+// the sheet. Both have touch-action: none in the stylesheet, so the swipe does not scroll the page.
 let pull = null;
 document.addEventListener("pointerdown", (event) => {
-  const zone = event.target.closest("header.swipe-down, .mini, .sheet-head");
+  const zone = event.target.closest(".mini, .sheet-head");
   pull = zone && { zone, x: event.clientX, y: event.clientY };
 });
 document.addEventListener("pointerup", (event) => {
@@ -113,14 +235,24 @@ document.addEventListener("pointerup", (event) => {
   if (Math.abs(event.clientX - x) >= 60) return;
   if (zone.matches(".mini")) {
     if (dy < -30) location.hash = "#workout";
-  } else if (dy > 50) {
-    if (zone.matches("header")) location.hash = "#today";
-    else zone.closest(".sheet-bg").click();
-  }
+  } else if (dy > 50) zone.closest(".sheet-bg").click();
+});
+
+// A tab opens as the finger touches it, without waiting for it to lift. The browser reports the change of
+// address only after that, so the page changes here.
+let opened = false;
+document.addEventListener("pointerdown", (event) => {
+  const tab = event.target.closest("nav.tabs a:not(.on)");
+  opened = Boolean(tab) && event.isPrimary && event.button === 0;
+  if (!opened) return;
+  location.hash = tab.hash;
+  changePage();
 });
 
 document.addEventListener("click", (event) => {
   document.querySelector(".tip")?.remove();
+  // The end of a tap whose touch opened a tab.
+  if (opened && event.target.closest("nav.tabs")) return event.preventDefault();
   // A click that ends a swipe does nothing, and a tap on a swiped row closes it, except on its
   // delete button.
   const row = event.target.closest("[data-swipe]");
@@ -172,20 +304,46 @@ document.addEventListener("touchmove", (event) => {
 // Data from another device arrived; redraw unless the user is typing, dragging, choosing from a sheet
 // or in a workout.
 window.addEventListener("spotter-synced", () => {
+  outdated();
   applyAppearance();
   if (location.hash !== "#workout" && !document.activeElement?.matches("input, textarea") && !document.querySelector(".reordering, .sheet-bg")) render();
 });
 history.scrollRestoration = "manual";
-window.addEventListener("hashchange", (event) => {
+// A swipe from the edge of the screen, for which the phone shows a slide of its own.
+let swiped = false;
+window.addEventListener("popstate", (event) => { swiped = Boolean(event.hasUAVisualTransition); });
+/** Show the page of the address, after a change of it. */
+let shown = location.hash || "#today";
+function changePage() {
+  const from = shown, to = location.hash || "#today";
+  if (from === to) return;
+  shown = to;
   // Leaving a page cancels the sheet, dialog or dropdown that is open on it.
   document.querySelectorAll(".sheet-bg, .dropdown-bg").forEach((bg) => bg.click());
-  const from = new URL(event.oldURL).hash || "#today", to = location.hash || "#today";
   const back = trail.at(-1)?.hash === to ? trail.pop() : null;
   if (!back) trail.push({ hash: from, y: scrollY });
+  const side = Math.sign(tabOf(to) - tabOf(from));
+  const moves = !swiped && !still();
+  swiped = false;
+  const held = pulled;
+  pulled = null;
+  document.querySelectorAll(".layer").forEach((el) => el !== held?.sheet && el !== held?.behind && el.remove());
+  // An exercise's page opens from the workout and leads back to it, without a move of the sheet.
+  const opens = moves && to === "#workout" && !from.startsWith("#exercise-") ? takePage("behind") : null;
+  const folds = from === "#workout" && to === "#today" && state.active && moves ? held?.sheet ?? takePage("raised") : null;
+  const slides = side && moves ? takePage("leaving", "header, main") : null;
   render();
+  if (opens) raise(opens, back?.y ?? 0);
+  if (folds) fold(folds);
+  else held?.sheet.remove();
+  if (slides) slide(slides, side);
   // In a frame of its own, after the one in which a closing sheet restores the scroll position.
-  requestAnimationFrame(() => window.scrollTo(0, back?.y ?? 0));
-});
+  requestAnimationFrame(() => {
+    window.scrollTo(0, back?.y ?? 0);
+    held?.behind.remove();
+  });
+}
+window.addEventListener("hashchange", changePage);
 
 // --- Swipe to delete: a row with data-swipe slides left to reveal its delete button ----------
 
@@ -297,6 +455,7 @@ async function updateWakeLock() {
 }
 document.addEventListener("visibilitychange", () => {
   updateWakeLock();
+  outdated();
   if (document.visibilityState === "visible") render();
 });
 window.addEventListener("hashchange", updateWakeLock);
