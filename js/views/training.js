@@ -21,9 +21,9 @@ function valueOf(scope, id, key) {
   return { value: own ?? CATEGORY_DEFAULTS[id][key], custom: own != null };
 }
 
-/** The rows of training values of a category or an exercise. */
-export function trainingRows(scope, id) {
-  return ROWS.map(([key, label]) => {
+/** The rows of training values of a category or an exercise, or only those in `keys`. */
+export function trainingRows(scope, id, keys = null) {
+  return ROWS.filter(([key]) => !keys || keys.includes(key)).map(([key, label]) => {
     const { value, custom } = valueOf(scope, id, key);
     const data = `data-scope="${scope}" data-id="${id}" data-k="${key}"`;
     const step = (end, d) => `<button data-action="tv-step" ${data} data-end="${end}" data-d="${d}" aria-label="${d < 0 ? "Lower" : "Raise"}">${d < 0 ? "−" : "+"}</button>`;

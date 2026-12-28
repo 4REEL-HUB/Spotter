@@ -12,6 +12,7 @@ import { afterSet, firstOpen as firstOpenIn } from "./rest.js";
 import { carryDown } from "./carry.js";
 import { toggleLink, moveLinked, removeLinked } from "./reorder.js";
 import { restChanged } from "./push.js";
+import { isSprint, SPRINT_M } from "./library.js";
 import { cleanCardio, minutesOf, mixedList } from "./cardio.js";
 
 export const suggestedTemplateId = () => nextTemplateId(rotation(), state.sessions);
@@ -22,6 +23,10 @@ const HOLDS = new Set(["plank", "side-plank"]);
 /** Today's plan for an exercise, with nSets working sets. A new exercise with only the body asks for
  *  no weight. */
 export function planFor(id, nSets) {
+  if (isSprint(exercise(id))) {
+    const dist = state.index.get(id)?.at(-1)?.sets.at(-1).dist || SPRINT_M;
+    return { mode: "same", rir: null, reason: "", sets: Array.from({ length: nSets }, () => ({ kg: 0, reps: 1, dist })) };
+  }
   const plan = planExercise({
     ex: exercise(id), target: targetFor(id), history: state.index.get(id) ?? [],
     nSets, today: new Date(), bodyweight: bodyweight(), suggest: state.settings.suggest,
@@ -32,7 +37,10 @@ export function planFor(id, nSets) {
     reason: HOLDS.has(id) ? "New exercise: log the seconds you hold it as reps" : `New exercise: aim for ${reps} reps` };
 }
 
-function entryFor(id, slot, nSets = slot?.sets ?? 3) {
+/** Sets of an exercise without a slot: three, or as many sprints as last time. */
+const usualSets = (id) => (isSprint(exercise(id)) && state.index.get(id)?.at(-1)?.sets.length) || 3;
+
+function entryFor(id, slot, nSets = slot?.sets ?? usualSets(id)) {
   const plan = planFor(id, nSets);
   const warmup = warmupFor(id);
   const warmups = warmup ? warmupSets(plan.sets[0].kg, exercise(id)) : [];
@@ -43,7 +51,7 @@ function entryFor(id, slot, nSets = slot?.sets ?? 3) {
     plan: { mode: plan.mode, reason: plan.reason },
     sets: [
       ...warmups.map((w) => ({ warmup: true, kg: w.kg, reps: w.reps, rir: null, done: false })),
-      ...plan.sets.map((s) => ({ kg: s.kg, planKg: s.kg, reps: s.reps, planReps: s.reps, rir: plan.rir, done: false })),
+      ...plan.sets.map((s) => ({ kg: s.kg, planKg: s.kg, reps: s.reps, planReps: s.reps, ...(s.dist ? { dist: s.dist, planDist: s.dist } : {}), rir: plan.rir, done: false })),
       ...finisherSets(finisher, last.kg, last.reps, exercise(id)).map((s) => ({ ...s, done: false })),
     ],
   };
@@ -121,7 +129,7 @@ export async function setType(e, s, type) {
   delete set.type;
   if (type === "warmup") Object.assign(set, { warmup: true, rir: null });
   else if (type) Object.assign(set, { type, rir: 0 });
-  else set.rir ??= targetFor(entry.ex).rir[0];
+  else if (!isSprint(exercise(entry.ex))) set.rir ??= targetFor(entry.ex).rir[0];
   entry.finisher = entry.sets.find((x) => x.type)?.type ?? "";
   replan(entry);
   setSlotOption(state.active.template, entry.slot, "finisher", entry.finisher);
@@ -175,7 +183,7 @@ export const workingSets = (entry) => entry.sets.filter(isWorking).length;
  *  the set, given the one to copy the weight and reps from. */
 export function addWorkingSet({ sets }, make) {
   const last = sets.findLast(isWorking) ?? sets.at(-1);
-  sets.splice(sets.findLastIndex((x) => !x.type) + 1, 0, make({ kg: last?.kg, reps: last?.reps ?? 8, rir: last?.rir }));
+  sets.splice(sets.findLastIndex((x) => !x.type) + 1, 0, make({ kg: last?.kg, reps: last?.reps ?? 8, rir: last?.rir, ...(last?.dist ? { dist: last.dist } : {}) }));
 }
 
 /** The layout of an entry as a slot: its working sets (three when it has none), its finisher and
@@ -234,8 +242,10 @@ export function removeExercise(e) {
 }
 
 export function addSet(e) {
-  addWorkingSet(state.active.exercises[e], ({ kg = null, reps, rir }) => (
-    { kg, planKg: kg, reps, planReps: reps, rir: rir ?? 1, done: false }));
+  const entry = state.active.exercises[e];
+  if (!entry.sets.length && isSprint(exercise(entry.ex))) state.active.exercises[e].sets = entryFor(entry.ex, null, 1).sets;
+  else addWorkingSet(entry, ({ kg = null, reps, rir, dist }) => (
+    { kg, planKg: kg, reps, planReps: reps, ...(dist ? { dist, planDist: dist } : {}), rir: dist ? null : rir ?? 1, done: false }));
   state.active.focus = firstOpen(e);
   return saveActive();
 }
@@ -293,8 +303,8 @@ export async function finishWorkout() {
   const a = state.active;
   const exercises = a.exercises
     .map((x) => ({ ex: x.ex, slot: x.slot, ...(x.note ? { note: x.note } : {}),
-      sets: x.sets.filter((s) => s.done).map(({ kg, reps, rir, warmup, type }) => ({
-        kg: kg ?? 0, reps, ...(rir != null && !warmup ? { rir } : {}), ...(warmup ? { warmup } : {}), ...(type ? { type } : {}) })) }))
+      sets: x.sets.filter((s) => s.done).map(({ kg, reps, dist, rir, warmup, type }) => ({
+        kg: kg ?? 0, reps, ...(dist ? { dist } : {}), ...(rir != null && !warmup ? { rir } : {}), ...(warmup ? { warmup } : {}), ...(type ? { type } : {}) })) }))
     .filter((x) => x.sets.length);
   const cardio = cleanCardio((a.cardio ?? []).map((c) => ({ kind: c.kind, min: minutesOf(c) })));
   const session = { id: a.id, start: a.start, name: a.name, template: a.template,

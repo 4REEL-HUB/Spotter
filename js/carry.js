@@ -1,6 +1,6 @@
 // Carrying a typed value down an exercise's working sets.
 //
-// A set field (weight or reps) is untouched until it is typed in or its set is logged, and the
+// A set field (weight, reps or the distance of a sprint) is untouched until it is typed in or its set is logged, and the
 // workout screen shows untouched fields in gray. A value typed into a working set is carried to
 // the untouched fields of the working sets after it, so one edit of the first set changes the
 // whole exercise and the later sets stay gray. Warm-ups and finisher sets are not part of the
@@ -10,6 +10,7 @@
 export const FIELDS = {
   kg: { plan: "planKg", touched: "edited" },
   reps: { plan: "planReps", touched: "repsEdited" },
+  dist: { plan: "planDist", touched: "distEdited" },
 };
 
 const isWorking = (set) => !set.warmup && !set.type;

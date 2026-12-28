@@ -3,7 +3,8 @@
 
 import { state, exercise, bodyweight, saveSessions, deleteSession } from "../state.js";
 import { working, volumeOf, bestSet, setCount, setE1rm, sessionBest } from "../history.js";
-import { actions, ask, choose, esc, fmtDate, fmtKg, plural, ordinal, toast, RECORD_LABEL } from "../ui.js";
+import { actions, ask, choose, esc, fmtDate, fmtKg, plural, ordinal, toast, sprintSet, RECORD_LABEL } from "../ui.js";
+import { isSprint, blankSet } from "../library.js";
 import { SET_TYPES, SET_TYPE_LABEL } from "../program.js";
 import { isWorking, workingSets, addWorkingSet } from "../workout.js";
 import { editor } from "./editor.js";
@@ -21,6 +22,7 @@ const time = (d) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit
 /** A set in words: "5 × 100 kg", "8 × +10 kg" for added weight, "12 reps" without weight. */
 function setText(s, ex) {
   if (!s) return "";
+  if (sprintSet(s)) return `${s.dist} m`;
   if (!s.kg) return `${s.reps} reps`;
   return `${s.reps} × ${ex?.load === "add" ? "+" : ex?.load === "subtract" ? "−" : ""}${fmtKg(s.kg)} kg`;
 }
@@ -53,7 +55,7 @@ export function historyView() {
             <div class="small muted">${fmtDate(date)} · ${time(date)}${s.durationMin ? ` · ${s.durationMin} min` : ""}</div></div>
           ${prs ? `<span class="pr-badge">${plural(prs, "PR")}</span>` : ""}
         </div>
-        <div class="small muted hist-meta">${[...(s.exercises.length ? [plural(setCount(sets), "working set"), `${Math.round(volumeOf(sets)).toLocaleString()} kg`] : []),
+        <div class="small muted hist-meta">${[...(s.exercises.length ? [plural(setCount(sets), "working set"), ...(volumeOf(sets) ? [`${Math.round(volumeOf(sets)).toLocaleString()} kg`] : [])] : []),
           ...(sessionCardio(s) ? [`${sessionCardio(s)} min of cardio`] : [])].join(" · ")}</div>
         ${lines}${cardioLines(s, "hist-line")}
       </a>`);
@@ -123,8 +125,12 @@ const editBody = (s) => `
     edit,
     sets: workingSets,
     step: stepSets,
-    add: (x, ex) => { x.exercises.push({ ex, sets: [{ kg: 0, reps: 8 }] }); },
-    replace: (x, i, ex) => { x.exercises[i].ex = ex; },
+    add: (x, ex) => { x.exercises.push({ ex, sets: [blankSet(exercise(ex))] }); },
+    replace: (x, i, ex) => {
+      const e = x.exercises[i];
+      if (isSprint(exercise(e.ex)) !== isSprint(exercise(ex))) e.sets = e.sets.map(() => blankSet(exercise(ex)));
+      e.ex = ex;
+    },
     question: "Remove this exercise and its sets from the workout?",
     fields: `
       <div class="fields" style="margin-top:4px">
@@ -141,13 +147,13 @@ function viewCard(e, prs) {
   let n = 0;
   const mine = prs.filter((r) => r.ex === e.ex);
   const isPr = (kind) => mine.some((r) => r.kind === kind);
-  const best = ex && working(e.sets).length ? sessionBest(working(e.sets), ex, bodyweight()) : null;
+  const best = ex && !isSprint(ex) && working(e.sets).length ? sessionBest(working(e.sets), ex, bodyweight()) : null;
   const rows = e.sets.map((x) => `
     <div class="set static ${x.warmup ? "warm" : ""} ${x.type ? "fin" : ""}"><div class="set-main">
       <span class="idx">${setLabel(x) ?? ++n}</span>
-      <span class="val num">${x.reps} × ${fmtKg(x.kg)} kg</span>
+      <span class="val num">${sprintSet(x) ? `${x.dist} m` : `${x.reps} × ${fmtKg(x.kg)} kg`}</span>
       <span class="rir">${x.rir != null ? `RIR ${x.rir}` : ""}</span>
-      <span class="e1rm num">${ex && !x.warmup && !x.type ? `1RM ${Math.round(setE1rm(x, ex, bodyweight()))}` : ""}</span>
+      <span class="e1rm num">${ex && !isSprint(ex) && !x.warmup && !x.type ? `1RM ${Math.round(setE1rm(x, ex, bodyweight()))}` : ""}</span>
     </div></div>`).join("");
   const stat = (label, value, kind) => `<span class="${isPr(kind) ? "pr-val" : ""}">${label} <b class="num">${value}</b>${isPr(kind) ? " PR" : ""}</span>`;
   return `<section class="ex-card"><div class="ex-head">
@@ -164,7 +170,8 @@ function setRows(e, i) {
   return e.sets.map((x, s) => `
     <div class="edit-set">
       <button class="idx-btn ${x.warmup ? "warm" : ""} ${x.type ? "fin" : ""}" data-action="s-type" data-e="${i}" data-s="${s}" aria-label="Change set type">${setLabel(x) ?? ++n}</button>
-      ${field(s, "reps", x.reps)}<span class="muted">×</span>${field(s, "kg", x.kg)}<span class="muted">kg · RIR</span>${field(s, "rir", x.rir)}
+      ${isSprint(exercise(e.ex)) ? `${field(s, "dist", x.dist)}<span class="unit muted">m</span>`
+        : `${field(s, "reps", x.reps)}<span class="muted">×</span>${field(s, "kg", x.kg)}<span class="muted">kg · RIR</span>${field(s, "rir", x.rir)}`}
       <button class="icon-btn" data-action="s-del-set" data-e="${i}" data-s="${s}" aria-label="Remove set">✕</button>
     </div>`).join("");
 }
@@ -172,7 +179,7 @@ function setRows(e, i) {
 /** Add a working set like the last one (d = 1), or remove the last one (d = -1) unless it is the
  *  only one. */
 function stepSets(e, d) {
-  if (d > 0) addWorkingSet(e, ({ kg, reps }) => ({ kg: kg ?? 0, reps }));
+  if (d > 0) addWorkingSet(e, ({ kg, reps, dist }) => ({ kg: kg ?? 0, reps, ...(dist ? { dist } : {}) }));
   else if (workingSets(e) > 1) e.sets.splice(e.sets.findLastIndex(isWorking), 1);
 }
 
@@ -205,6 +212,8 @@ actions["s-set"] = ({ e, s: i, f }, el) => edit((s) => {
   if (f === "rir") {
     if (Number.isFinite(v)) set.rir = Math.max(0, Math.round(v));
     else delete set.rir;
+  } else if (f === "dist") {
+    if (v >= 1) set.dist = Math.round(v);
   } else if (Number.isFinite(v)) set[f] = f === "reps" ? Math.round(v) : v;
 });
 // A tap on the set number opens a picker of the set types.

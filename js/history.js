@@ -2,6 +2,7 @@
 // (sets not marked as warm-ups) count toward records, volume and weekly sets.
 
 import { cleanCardio } from "./cardio.js";
+import { isSprint } from "./library.js";
 import { e1rm, effectiveLoad, RETURN_AFTER_DAYS, daysBetween } from "./progression.js";
 
 const DAY_MS = 86400000;
@@ -123,9 +124,10 @@ export function records(entries, ex, bodyweight) {
 
 /**
  * What an exercise's track record goes by: its weight ("kg"), less assistance ("help"), or, without
- * weights, its reps ("reps") or seconds ("sec").
+ * weights, its reps ("reps") or seconds ("sec"). Sprints go by their number in a workout ("sprints").
  */
 export function measureOf(entries, ex) {
+  if (isSprint(ex)) return "sprints";
   if (ex.load === "subtract") return "help";
   const sets = entries.flatMap((e) => e.sets);
   if (sets.some((s) => s.kg > 0 && s.reps > 0)) return "kg";
@@ -141,13 +143,14 @@ export function measureOf(entries, ex) {
  */
 export function trackRecord(entries, ex) {
   const measure = measureOf(entries, ex);
-  const valueOf = (s) => (measure === "reps" ? s.reps : measure === "sec" ? s.sec ?? 0 : s.kg ?? 0);
+  const valueOf = (s) => (measure === "sprints" ? s.count ?? 0 : measure === "reps" ? s.reps : measure === "sec" ? s.sec ?? 0 : s.kg ?? 0);
   const score = (s) => (measure === "help" ? -valueOf(s) : valueOf(s));
   const sessions = [], milestones = [];
   for (const { date, sessionId, sets } of entries) {
-    const set = sets.filter((s) => (measure === "sec" ? s.sec > 0 : s.reps > 0))
+    let set = sets.filter((s) => (measure === "sec" ? s.sec > 0 : s.reps > 0))
       .reduce((a, b) => (!a || score(b) > score(a) || (score(b) === score(a) && b.reps > a.reps) ? b : a), null);
     if (!set) continue;
+    if (measure === "sprints") set = { ...set, count: sets.length };
     const top = milestones.at(-1);
     const isNew = !top || score(set) > score(top.set) + 1e-9;
     const point = { date, sessionId, set, value: valueOf(set), isNew };

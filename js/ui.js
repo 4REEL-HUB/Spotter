@@ -35,9 +35,13 @@ export const fmtDate = (d, opts = { weekday: "short", day: "numeric", month: "sh
 export const fmtClock = (s) => `${s < 0 ? "+" : ""}${Math.floor(Math.abs(s) / 60)}:${String(Math.floor(Math.abs(s) % 60)).padStart(2, "0")}`;
 
 /** "8, 8, 7 × 68 kg" when all sets share a weight, else "8 × 68 kg, 9 × 64 kg". */
+/** Whether a logged set is a sprint (see isSprint in library.js). */
+export const sprintSet = (s) => s.dist > 0 && !s.kg && s.reps === 1;
+
 /** A value of a track record (see trackRecord): "110 kg", "+10 kg" on top of bodyweight, "12 reps". */
 export function liftText(value, measure, ex) {
   if (measure === "reps") return plural(value, "rep");
+  if (measure === "sprints") return plural(value, "sprint");
   if (measure === "sec") return `${fmtKg(value)} s`;
   if (measure === "help") return `${fmtKg(value)} kg help`;
   return `${ex.load === "add" && value > 0 ? "+" : ""}${fmtKg(value)} kg`;
@@ -47,6 +51,7 @@ export const liftReps = (reps, measure) => (measure === "kg" || measure === "hel
 
 export function setsText(sets) {
   if (!sets.length) return "";
+  if (sets.every(sprintSet)) return sets.every((s) => s.dist === sets[0].dist) ? `${sets.length} × ${sets[0].dist} m` : `${sets.map((s) => s.dist).join(", ")} m`;
   const same = sets.every((s) => s.kg === sets[0].kg);
   const body = same ? `${sets.map((s) => s.reps).join(", ")} × ${fmtKg(sets[0].kg)} kg` : sets.map((s) => `${s.reps} × ${fmtKg(s.kg)} kg`).join(", ");
   const rirs = sets.map((s) => s.rir).filter((r) => r != null);

@@ -21,7 +21,8 @@ import { mixedList } from "../cardio.js";
 import { logSet, undoSet, editSet, setEdited, setType, setWarmups, addSet, removeSet, removeExercise, swapExercise, addExercise, toggleSuperset,
   moveInWorkout, saveAsTemplate, updateTemplate, finishWorkout, discardWorkout, localIso, adaptive } from "../workout.js";
 import { isUntouched } from "../carry.js";
-import { actions, ask, cap, choose, dropdown, esc, fmtKg, ago, since, setsText, icon, toast, linkButton } from "../ui.js";
+import { isSprint } from "../library.js";
+import { actions, ask, cap, choose, dropdown, esc, fmtKg, ago, plural, since, setsText, icon, toast, linkButton } from "../ui.js";
 import { openSheet, closeSheet } from "./sheet.js";
 import { confetti } from "../confetti.js";
 import { explode } from "../explosion.js";
@@ -83,17 +84,18 @@ function card(entry, e) {
   const slot = template(state.active.template)?.slots.find((s) => s.id === entry.slot);
   const work = entry.sets.filter((s) => !s.warmup && !s.type).length;
   const last = state.index.get(entry.ex)?.at(-1);
+  const sprint = isSprint(ex);
   let n = 0;
   const rows = entry.sets.map((set, s) => {
     const type = typeOf(set);
     const next = state.active.focus?.e === e && state.active.focus?.s === s;
     const field = (name, value, label) => `<input class="cell num ${isUntouched(set, name) ? "fresh" : ""}" inputmode="decimal" enterkeyhint="done" value="${value ?? ""}"
-      placeholder="${name === "kg" ? "kg" : "reps"}" aria-label="${label}" data-change="set-field" data-e="${e}" data-s="${s}" data-field="${name}">`;
+      placeholder="${{ kg: "kg", reps: "reps", dist: "m" }[name]}" aria-label="${label}" data-change="set-field" data-e="${e}" data-s="${s}" data-field="${name}">`;
     return `
       <div class="set ${type ? `t-${type}` : ""} ${set.done ? "done" : ""} ${next ? "next" : ""}" data-swipe>
         <button class="set-type" data-action="set-type" data-e="${e}" data-s="${s}" aria-label="Change set type">${LABEL[type] ?? ++n}</button>
-        ${field("reps", set.reps, "Reps")}<span class="times">×</span>${field("kg", set.kg == null ? null : fmtKg(set.kg), "Weight in kg")}
-        ${type ? "<span></span>" : `<button class="rir-btn" data-action="rir-step" data-e="${e}" data-s="${s}">RIR ${set.rir ?? "–"}${set.rir === 4 ? "+" : ""}</button>`}
+        ${sprint ? `${field("dist", set.dist, "Distance in meters")}<span class="unit">m</span>` : `${field("reps", set.reps, "Reps")}<span class="times">×</span>${field("kg", set.kg == null ? null : fmtKg(set.kg), "Weight in kg")}
+        ${type ? "<span></span>" : `<button class="rir-btn" data-action="rir-step" data-e="${e}" data-s="${s}">RIR ${set.rir ?? "–"}${set.rir === 4 ? "+" : ""}</button>`}`}
         <button class="tick" data-action="tick" data-e="${e}" data-s="${s}" aria-label="${set.done ? "Undo set" : "Log set"}">${set.done ? icon.check : ""}</button>
         <button class="swipe-del" data-action="remove-set" data-e="${e}" data-s="${s}">Delete</button>
       </div>`;
@@ -103,7 +105,7 @@ function card(entry, e) {
       <div class="ex-head">
         <div class="row" style="gap:8px">
           <button class="grip" data-drag=".ex-card" data-drag-action="move-ex" aria-label="Drag to reorder">${icon.grip}</button>
-          <div class="eyebrow grow">${esc(slot?.name ? slotLabel(slot, entry.ex) : ex.muscle)} · ${work} sets · ${target.reps.join("–")} reps @ RIR ${target.rir.join("–")}</div>
+          <div class="eyebrow grow">${esc(slot?.name ? slotLabel(slot, entry.ex) : ex.muscle)} · ${sprint ? plural(work, "sprint") : `${work} sets · ${target.reps.join("–")} reps @ RIR ${target.rir.join("–")}`}</div>
           <button class="icon-btn" data-action="ex-menu" data-e="${e}" aria-label="Exercise options">${icon.more}</button>
         </div>
         <div class="row name-row">${starMark(entry.ex)}<button class="name" data-action="alts" data-e="${e}">${esc(ex.name)} ${icon.down}</button></div>
@@ -112,7 +114,7 @@ function card(entry, e) {
         ${changeHint(entry, e, slot)}
       </div>
       ${rows}
-      <button class="add-set" data-action="add-set" data-e="${e}">+ Set</button>
+      <button class="add-set" data-action="add-set" data-e="${e}">+ ${sprint ? "Sprint" : "Set"}</button>
       ${entry.note ? `<div class="small muted" style="padding:0 16px 14px">${esc(entry.note)}</div>` : ""}
     </section>`;
 }
@@ -153,7 +155,7 @@ const input = (e, s, field) => document.querySelector(`[data-change="set-field"]
  *  so the field being typed in keeps the keyboard. */
 function showValues(e) {
   state.active.exercises[e].sets.forEach((set, s) => {
-    for (const [field, value] of [["kg", set.kg == null ? "" : fmtKg(set.kg)], ["reps", set.reps]]) {
+    for (const [field, value] of [["kg", set.kg == null ? "" : fmtKg(set.kg)], ["reps", set.reps], ["dist", set.dist]]) {
       const el = input(e, s, field);
       if (!el) continue;
       if (el !== document.activeElement) el.value = value;
@@ -179,7 +181,7 @@ actions.tick = (d, el) => {
 actions["set-type"] = async (d) => {
   const entry = state.active.exercises[+d.e];
   const current = typeOf(setAt(d)) || "work";
-  const options = SET_TYPES.map((t) => ({ key: t || "work", label: SET_TYPE_LABEL[t || "work"], on: (t || "work") === current }));
+  const options = SET_TYPES.filter((t) => !isSprint(exercise(entry.ex)) || !t || t === "warmup").map((t) => ({ key: t || "work", label: SET_TYPE_LABEL[t || "work"], on: (t || "work") === current }));
   const pick = await choose(`Set ${+d.s + 1} of ${exercise(entry.ex).name}`, options);
   if (pick && pick !== current) return setType(+d.e, +d.s, pick === "work" ? "" : pick);
   return "keep";
@@ -187,7 +189,9 @@ actions["set-type"] = async (d) => {
 actions["set-field"] = async (d, el) => {
   const value = parseFloat(el.value.replace(",", "."));
   if (d.field === "kg") await editSet(+d.e, +d.s, "kg", Number.isFinite(value) ? Math.max(0, value) : null);
-  else if (Number.isFinite(value)) await editSet(+d.e, +d.s, "reps", Math.max(0, Math.round(value)));
+  else if (d.field === "dist") {
+    if (value >= 1) await editSet(+d.e, +d.s, "dist", Math.round(value));
+  } else if (Number.isFinite(value)) await editSet(+d.e, +d.s, "reps", Math.max(0, Math.round(value)));
   showValues(+d.e);
   return "keep";
 };
@@ -243,7 +247,7 @@ actions["ex-menu"] = async ({ e }) => {
   const options = [
     { key: "details", label: "Exercise details" },
     { key: "swap", label: "Search all exercises" },
-    { key: "warmup", label: entry.warmup === false ? "Warm-up sets: off" : "Warm-up sets: on", on: entry.warmup !== false },
+    ...(isSprint(exercise(entry.ex)) ? [] : [{ key: "warmup", label: entry.warmup === false ? "Warm-up sets: off" : "Warm-up sets: on", on: entry.warmup !== false }]),
     { key: "note", label: entry.note ? "Edit note" : "Add note" },
     { key: "remove", label: "Remove exercise", danger: true },
   ];

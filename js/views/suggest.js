@@ -9,7 +9,7 @@
 import { state, exercise, saveActive } from "../state.js";
 import { favorites, avoided, byUse, plainBodyweight } from "../program.js";
 import { muscleStats, muscleShares } from "../history.js";
-import { MUSCLES, MINOR_MUSCLES } from "../library.js";
+import { MUSCLES, MINOR_MUSCLES, isSprint } from "../library.js";
 import { addExercise, planFor } from "../workout.js";
 import { actions, ago, cap, esc, fmtKg, icon, toast } from "../ui.js";
 import { onPull, FLICK } from "../pull.js";
@@ -32,7 +32,7 @@ export function favoritesHtml() {
       const added = inWorkout().includes(id);
       const [first] = planFor(id, 3).sets;
       return `<button class="btn" data-action="add-favorite" data-id="${id}" ${added ? "disabled" : ""}><span>${starMark(id)} ${esc(exercise(id).name)}</span>
-        <span class="small muted num">${added ? "Added" : first.kg == null ? "New" : `${first.reps} × ${fmtKg(first.kg)} kg`}</span></button>`;
+        <span class="small muted num">${added ? "Added" : first.dist ? `${first.dist} m` : first.kg == null ? "New" : `${first.reps} × ${fmtKg(first.kg)} kg`}</span></button>`;
     }).join("")}</div>`;
 }
 
@@ -51,7 +51,7 @@ export function suggestions({ below = Infinity, bodyweightOnly = false } = {}) {
   const skipped = state.active.skipped ?? [];
   const order = byUse();
   const lists = muscles.map((x) => [x, [...state.library.exercises.values()]
-    .filter((e) => e.muscle === x.m && !avoided(e.id) && !out.includes(e.id) && (!bodyweightOnly || plainBodyweight(e.id)))
+    .filter((e) => e.muscle === x.m && !isSprint(e) && !avoided(e.id) && !out.includes(e.id) && (!bodyweightOnly || plainBodyweight(e.id)))
     .map((e) => e.id).sort(order)]);
   const why = ({ m, sets7, last }) => `${cap(m)}: ${sets7 ? `${fmtKg(sets7)} ${sets7 === 1 ? "set" : "sets"} in 7 days` : last ? `last trained ${ago(last)}` : "not trained yet"}`;
   return Array.from({ length: ROUNDS }, (_, r) => lists.filter(([, ids]) => ids[r]).map(([x, ids]) => ({ id: ids[r], why: why(x) }))).flat()

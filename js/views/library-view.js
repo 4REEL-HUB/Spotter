@@ -7,7 +7,7 @@ import { star, starMark } from "./star.js";
 import { trainingRows } from "./training.js";
 import { exerciseSeries, records, bestSet, muscleShares, trackRecord } from "../history.js";
 import { loadFor, repsFor, effectiveLoad } from "../progression.js";
-import { MUSCLES, MINOR_MUSCLES } from "../library.js";
+import { MUSCLES, MINOR_MUSCLES, isSprint } from "../library.js";
 import { lineChart, compact, rangeStart, rangeChips } from "../charts.js";
 import { actions, esc, ago, cap, fmtDate, fmtKg, searchField, setsText, liftText, liftReps, plural } from "../ui.js";
 
@@ -79,7 +79,7 @@ function cuesCard(id) {
   const photos = cue.images.map((p) => `<img src="img/ex/${encodeURI(p)}" alt="" loading="lazy">`).join("");
   return `
     <section class="card cues">
-      <div class="cue-photos">${photos}</div>
+      ${photos ? `<div class="cue-photos">${photos}</div>` : ""}
       <details><summary>How to perform</summary>
         <ol>${cue.steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>
       </details>
@@ -116,7 +116,7 @@ function trackCards(entries, e) {
       <div class="best-last small"><span class="muted">Last time, ${ago(last.date)}</span><b class="num">${lift(last.value)}${lastReps ? ` for ${lastReps}` : ""}</b></div>
     </section>
     <section class="card">
-      <div class="row"><div class="eyebrow grow">${{ kg: "Heaviest weight", help: "Least help", reps: "Most reps", sec: "Longest time" }[measure]} per workout</div>
+      <div class="row"><div class="eyebrow grow">${{ kg: "Heaviest weight", help: "Least help", reps: "Most reps", sec: "Longest time", sprints: "Sprints" }[measure]} per workout</div>
         <span class="small muted best-key"><i></i>New best</span></div>
       ${lineChart(points, { from: from && points.length ? from : null })}
       <div class="chips">${rangeChips("ex-range", range)}</div>
@@ -129,7 +129,7 @@ function trackCards(entries, e) {
 
 /** Everything calculated from the estimated one-rep max, folded away below the track record. */
 function estimates(id, entries, e) {
-  if (!entries.some((x) => x.sets.some((s) => s.reps > 0))) return "";
+  if (isSprint(e) || !entries.some((x) => x.sets.some((s) => s.reps > 0))) return "";
   const { set, value } = records(entries, e, bodyweight()).e1rm;
   const example = e.load === "none" && set.kg ? ` Yours: ${set.reps} × ${fmtKg(set.kg)} kg suggests about ${fmtKg(Math.round(value))} kg.` : "";
   return `
@@ -267,8 +267,17 @@ function repTable(entries, e) {
       ${rows}</div>`;
 }
 
+/** A sprint has a rest and nothing else to set. */
+const sprintCard = (id) => `
+    <section class="card">
+      <div class="eyebrow">Training</div>
+      ${trainingRows("exercise", id, ["rest"])}
+      <p class="small muted" style="margin:8px 0 0">Every sprint counts as one set.</p>
+    </section>`;
+
 /** The exercise's training values, which follow its category until set here, and its weight step. */
 function targetsCard(id, e) {
+  if (isSprint(e)) return sprintCard(id);
   const own = state.program.exercises[id]?.increment != null;
   const step = (d) => `<button data-action="increment-step" data-id="${id}" data-d="${d}" aria-label="${d < 0 ? "Smaller" : "Larger"} step">${d < 0 ? "−" : "+"}</button>`;
   return `

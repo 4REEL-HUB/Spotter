@@ -181,6 +181,7 @@ check("track record: heaviest first, however few the reps", trackOf(trackRecord(
 check("track record: less help is better", trackOf(trackRecord(lifts([1, [30, 8]], [5, [20, 5]], [9, [25, 9]]), { load: "subtract" })), ["help", [30, 20, 25], [[30, 8, 0, null], [20, 5, 10, null]]]);
 check("track record: reps without weights", trackOf(trackRecord(lifts([1, [0, 8]], [5, [0, 11], [0, 9]]), { load: "add" })), ["reps", [8, 11], [[8, 8, 0, null], [11, 11, 3, null]]]);
 check("track record: seconds for holds", trackOf(trackRecord(lifts([1, [0, 0, 40]], [5, [0, 0, 60]]), { load: "none" })), ["sec", [40, 60], [[40, 0, 0, null], [60, 0, 20, null]]]);
+check("track record: sprints go by their number", ((r) => [r.measure, r.sessions.map((x) => x.value), r.milestones.map((m) => m.value)])(trackRecord([[1, 3], [5, 5], [9, 4]].map(([d, n]) => ({ date: new Date(2026, 11, d), sessionId: `s${d}`, sets: Array.from({ length: n }, () => ({ kg: 0, reps: 1, dist: 50 })) })), { load: "none", pattern: "sprint" })), ["sprints", [3, 5, 4], [3, 5]]);
 check("track record: nothing logged", trackRecord([], { load: "none" }).best, null);
 check("weeks: numbered as in European calendars", [[2026, 11, 28], [2027, 0, 4], [2025, 11, 29], [2024, 11, 30], [2026, 2, 30]].map((d) => weekNumber(new Date(...d))), [53, 1, 1, 1, 14]);
 check("clean: a session id with markup is rejected", cleanSession({ id: '"><img src=x onerror=alert(1)>', start: "2026-01-01T10:00:00", exercises: [] }), null);

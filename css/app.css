@@ -243,6 +243,8 @@ a.btn { text-decoration: none; }
 .set .cell.fresh { color: var(--muted); }
 .set.done .cell { background: transparent; }
 .set .times { text-align: center; color: var(--muted); font-size: 14px; }
+.set .unit { grid-column: span 3; padding-left: 8px; color: var(--muted); }
+.edit-set .unit { grid-column: span 4; }
 .rir-btn { justify-self: center; font-size: 13px; font-weight: 700; color: var(--accent-text); padding: 8px 4px; }
 .swipe-del {
   position: absolute; top: 0; bottom: 0; right: 0; width: 96px; transform: translateX(100%); transition: transform 0.2s;

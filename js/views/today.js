@@ -10,7 +10,7 @@ import { suggestedTemplateId, planFor, startWorkout } from "../workout.js";
 import { sessionsWithin } from "../history.js";
 import { cardioWithin } from "../cardio.js";
 import { cardioButtons } from "./cardio.js";
-import { actions, ask, choose, esc, fmtKg, since, modeBadge, icon, linkButton } from "../ui.js";
+import { actions, ask, choose, esc, fmtKg, plural, since, modeBadge, icon, linkButton } from "../ui.js";
 import { toggleLink } from "../reorder.js";
 import { editor } from "./editor.js";
 import { starMark } from "./star.js";
@@ -27,11 +27,11 @@ export function today() {
   const rows = dayPlan(t).map(({ slot, id, rotated }) => {
     const plan = planFor(id, slot.sets);
     const first = plan.sets[0];
-    const load = first.kg == null ? "choose" : `${fmtKg(first.kg)} kg`;
+    const load = first.dist ? `${first.dist} m` : first.kg == null ? "choose" : `${fmtKg(first.kg)} kg`;
     return `
       <div class="plan-row">
         <div class="grow"><div class="eyebrow">${esc(slot.name ? slotLabel(slot, id) : exercise(id).muscle)}</div><div class="ellipsis">${starMark(id)} ${esc(exercise(id).name)}</div>${rotated ? `<div class="small muted ellipsis">Replaces ${esc(exercise(rotated.from).name)}</div>` : ""}</div>
-        <div class="target num">${load}<div class="small muted">${slot.sets} × ${first.reps}${slot.finisher ? ` + ${slot.finisher === "drop" ? "drop" : "myo"}` : ""}</div></div>
+        <div class="target num">${load}<div class="small muted">${first.dist ? plural(slot.sets, "sprint") : `${slot.sets} × ${first.reps}`}${slot.finisher ? ` + ${slot.finisher === "drop" ? "drop" : "myo"}` : ""}</div></div>
         <div>${modeBadge(plan.mode)}</div>
       </div>`;
   }).join("");

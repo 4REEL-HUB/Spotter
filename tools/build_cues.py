@@ -158,19 +158,29 @@ STEPS = {
 }
 
 
+# Exercises that the source does not have, with steps of our own and no photos.
+OWN = {"sprint": [
+    "Warm up first: a few minutes of easy running, then two or three runs over the same distance that get faster each time.",
+    "Start leaning forward, and push the ground away behind you with long, strong steps.",
+    "Come up to standing tall over the first 20 meters or so. Keep your hips high, and let your feet land under your body, not in front of it.",
+    "Drive your arms from the shoulders, and keep your face, neck and hands loose.",
+    "Slow down gradually after the line. Walk back and rest until you can run the next one just as fast."
+]}
+
+
 def main():
     with urllib.request.urlopen(SOURCE) as response:
         source = {e["name"]: e for e in json.load(response)}
     with open("data/exercises.csv", encoding="utf-8") as f:
         ids = [row["id"] for row in csv.DictReader(f)]
 
-    problems = [f"{i}: unmapped" for i in ids if i not in MATCH]
+    problems = [f"{i}: unmapped" for i in ids if i not in MATCH and i not in OWN]
     problems += [f"{i}: '{MATCH[i]}' not in source" for i in ids if i in MATCH and MATCH[i] not in source]
     problems += [f"{i}: not in library" for i in MATCH if i not in ids]
     if problems:
         raise SystemExit("\n".join(problems))
 
-    cues = {i: {"steps": STEPS.get(i) or source[MATCH[i]]["instructions"], "images": source[MATCH[i]]["images"][:2]} for i in ids}
+    cues = {i: {"steps": OWN[i], "images": []} if i in OWN else {"steps": STEPS.get(i) or source[MATCH[i]]["instructions"], "images": source[MATCH[i]]["images"][:2]} for i in ids}
     with open("data/cues.json", "w", encoding="utf-8") as f:
         json.dump(cues, f, ensure_ascii=False, separators=(",", ":"))
     print(f"{len(cues)} exercises")
