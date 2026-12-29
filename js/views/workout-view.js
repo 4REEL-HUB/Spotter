@@ -345,6 +345,7 @@ actions.finish = async () => {
     location.hash = "#today";
     return;
   }
+  state.ui.finished = true;
   location.hash = `#done-${session.id}`;
   confetti();
 };

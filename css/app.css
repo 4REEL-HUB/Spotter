@@ -15,7 +15,7 @@
   --accent-text: #a73609;
   --chart: #d0511f;
   --tag-fill: color-mix(in srgb, var(--accent) 35%, var(--bg));
-  --up: #2b8a3e;
+  --shine: #dcdbd4; --up: #2b8a3e;
   --down: #b86200;
   --return: #1c6fbf;
   --danger: #c2292e;
@@ -27,14 +27,14 @@
   :root:not([data-theme="light"]) {
     --bg: #262624; --nav: #1f1e1d; --surface: #30302e; --surface-2: #3b3b38; --line: #43423e;
     --text: #f5f4ef; --muted: #a6a39a; --accent-text: #e39779; --chart: #d6683c; --tag-fill: var(--accent);
-    --up: #74d68a; --down: #f2a93b; --return: #7cb8f2; --danger: #f26b6e;
+    --shine: var(--accent-text); --up: #74d68a; --down: #f2a93b; --return: #7cb8f2; --danger: #f26b6e;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --bg: #262624; --nav: #1f1e1d; --surface: #30302e; --surface-2: #3b3b38; --line: #43423e;
   --text: #f5f4ef; --muted: #a6a39a; --accent-text: #e39779; --chart: #d6683c; --tag-fill: var(--accent);
-  --up: #74d68a; --down: #f2a93b; --return: #7cb8f2; --danger: #f26b6e;
+  --shine: var(--accent-text); --up: #74d68a; --down: #f2a93b; --return: #7cb8f2; --danger: #f26b6e;
   color-scheme: dark;
 }
 
@@ -564,7 +564,18 @@ details.more > summary { padding: 4px; font-weight: 650; font-size: 14px; color:
 .rep-table > div { padding-top: 10px !important; padding-bottom: 10px !important; }
 .rep-table .rep-n { width: 40px; font-weight: 700; }
 .rep-table .at-best .rep-n, .rep-table .at-best b { color: var(--accent-text); }
-.stats.three .stat b { font-size: 20px; margin: 2px 0; }
+.stats.three .stat { padding: 10px 12px; }
+.stats.three .stat b { font-size: 20px; line-height: 1.25; margin: 0 0 2px; }
+.stats.three .stat span { display: block; line-height: 1.3; }
+.stats.three .stat i { font-style: normal; white-space: nowrap; }
+/* The letters are filled with a gradient three times as wide as the tile: their own color, with a bar of light
+   in the middle that is out of sight until it moves over them (shineAfterWorkout in js/views/today.js). */
+.last-workout > * {
+  --ink: var(--text); color: transparent; transform-origin: 0 50%;
+  background: linear-gradient(115deg, var(--ink) 47%, var(--shine) 48.5% 51.5%, var(--ink) 53%) 100% 0 / 300% 100% no-repeat;
+  -webkit-background-clip: text; background-clip: text;
+}
+.stats.three .last-workout > span { --ink: var(--muted); color: transparent; }
 .stats.two .stat b { font-size: 20px; margin: 2px 0; }
 
 /* History */

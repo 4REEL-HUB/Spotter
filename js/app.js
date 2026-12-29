@@ -3,7 +3,7 @@
 import { state, loadState, saveActive } from "./state.js";
 import { persist } from "./db.js";
 import { actions, esc, icon, fmtClock, markPoint } from "./ui.js";
-import { today, templateView, settingsLink } from "./views/today.js";
+import { today, templateView, settingsLink, shineAfterWorkout } from "./views/today.js";
 import { workoutView } from "./views/workout-view.js";
 import { historyView, sessionView, summaryView } from "./views/log.js";
 import { libraryView, exerciseView } from "./views/library-view.js";
@@ -129,6 +129,7 @@ export function render(touched = null) {
   drawn = location.hash;
   tick();
   drawAhead();
+  if (view.tab === "today") shineAfterWorkout();
 }
 
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;

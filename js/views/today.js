@@ -83,9 +83,9 @@ export function today() {
   const body = `
     ${welcome}${back}
     <div class="stats three">
-      <a class="stat" ${last ? `href="#session-${encodeURIComponent(last.id)}"` : ""}><b class="num">${!last ? "–" : since(new Date(last.start)) === "0 d" ? "today" : `${since(new Date(last.start))} ago`}</b><span>last workout</span></a>
-      <a class="stat" href="#history" data-action="history-calendar"><b class="num">${perWeek.toFixed(1)}</b><span>workouts per week, last 4 weeks</span></a>
-      <div class="stat"><b class="num">${cardioWithin(state.sessions, new Date(), 30)}</b><span>min of cardio, last 30 days</span></div>
+      <a class="stat last-workout" ${last ? `href="#session-${encodeURIComponent(last.id)}"` : ""}><b class="num">${!last ? "–" : since(new Date(last.start)) === "0 d" ? "today" : `${since(new Date(last.start))} ago`}</b><span>last workout</span></a>
+      <a class="stat" href="#history" data-action="history-calendar"><b class="num">${perWeek.toFixed(1)}</b><span>per week <i>(last 4 wks)</i></span></a>
+      <div class="stat"><b class="num">${cardioWithin(state.sessions, new Date(), 30)}</b><span>min cardio <i>(last 30 days)</i></span></div>
     </div>
     <section class="card fold ${state.ui.showPlan ? "open" : ""}" id="plan" data-fold="showPlan" data-word="View">
       <button class="row fold-row" data-action="fold" aria-expanded="${Boolean(state.ui.showPlan)}">
@@ -113,11 +113,6 @@ export function today() {
       <div class="small muted" style="margin-bottom:12px">Starts the clock</div>
       ${cardioButtons()}
     </section>`}
-    <div class="eyebrow section-title">Or do another workout</div>
-    <div class="panels">
-      ${[...rotation(), ...own.map((x) => x.id)].filter((id) => id !== t.id).map(panel).join("")}
-      <button class="panel add" data-action="new-template">+ New template</button>
-    </div>
     <section class="card fold ${state.ui.showSplits ? "open" : ""}" data-fold="showSplits" data-word="Change">
       <button class="row fold-row" data-action="fold" aria-expanded="${Boolean(state.ui.showSplits)}">
         <div class="grow"><div class="eyebrow">Split</div><b>${esc(split.name)}</b>
@@ -125,8 +120,27 @@ export function today() {
         <span class="small link-text">${state.ui.showSplits ? "Close" : "Change"}</span>
       </button>
       <div class="fold-body">${splitList()}</div>
-    </section>`;
+    </section>
+    <div class="eyebrow section-title">Or do another workout</div>
+    <div class="panels">
+      ${[...rotation(), ...own.map((x) => x.id)].filter((id) => id !== t.id).map(panel).join("")}
+      <button class="panel add" data-action="new-template">+ New template</button>
+    </div>`;
   return { title: "Today", tag: VERSION, tab: "today", body };
+}
+
+/** Once, when Today shows again after a finished workout: the words of the last workout swell and settle, and
+ *  then a diagonal bar of light runs over their letters (see .last-workout in css/app.css). */
+export function shineAfterWorkout() {
+  const tile = document.querySelector("#app .last-workout");
+  if (!state.ui.finished || !tile) return;
+  state.ui.finished = false;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  [...tile.children].forEach((line, i) => {
+    line.animate([{ transform: "none" }, { transform: "scale(1.14)" }, { transform: "none" }], { delay: 350, duration: 480, easing: "ease-in-out" });
+    // The bar leans, so it reaches the lower line a little later.
+    line.animate([{ backgroundPosition: "100% 0" }, { backgroundPosition: "0% 0" }], { delay: 850 + i * 70, duration: 750, easing: "ease-in-out" });
+  });
 }
 
 export const settingsLink = () => `<a class="icon-btn" href="#setup" aria-label="Settings">${icon.settings}</a>`;
