@@ -1,4 +1,4 @@
-id,name,muscle,pattern,equipment,load,increment,aliases
+id,name,muscle,pattern,equipment,load,increment,aliases,also
 bench-press-barbell,Bench Press (Barbell),chest,horizontal-press,barbell,none,2.5,
 bench-press-wide-grip-barbell,Bench Press - Wide Grip (Barbell),chest,horizontal-press,barbell,none,2.5,
 bench-press-dumbbell,Bench Press (Dumbbell),chest,horizontal-press,dumbbell,none,4,
@@ -42,12 +42,12 @@ lat-pulldown-close-grip-cable,Lat Pulldown - Close Grip (Cable),back,vertical-pu
 lat-pulldown-wide-grip-cable,Lat Pulldown - Wide Grip (Cable),back,vertical-pull,cable,none,2.5,
 lat-pulldown-underhand-cable,Lat Pulldown - Underhand (Cable),back,vertical-pull,cable,none,2.5,
 lat-pulldown-machine,Lat Pulldown (Machine),back,vertical-pull,machine,none,2.5,
-pull-up,Pull Up,back,vertical-pull,bodyweight,add,0,
-wide-pull-up,Wide Pull Up,back,vertical-pull,bodyweight,add,0,
+pull-up,Pull Up,back,vertical-pull,bodyweight,add,0,,grip:0.5
+wide-pull-up,Wide Pull Up,back,vertical-pull,bodyweight,add,0,,grip:0.5
 pull-up-assisted,Pull Up (Assisted),back,vertical-pull,machine,subtract,5,Assisted Pull Up
-chin-up,Chin Up,back,vertical-pull,bodyweight,add,0,
-weighted-pull-up,Weighted Pull Up,back,vertical-pull,bodyweight,add,2.5,Pull Up (Weighted)|Weighted Pull Ups
-weighted-chin-up,Weighted Chin Up,back,vertical-pull,bodyweight,add,2.5,Chin Up (Weighted)
+chin-up,Chin Up,back,vertical-pull,bodyweight,add,0,,grip:0.5
+weighted-pull-up,Weighted Pull Up,back,vertical-pull,bodyweight,add,2.5,Pull Up (Weighted)|Weighted Pull Ups,grip:0.5
+weighted-chin-up,Weighted Chin Up,back,vertical-pull,bodyweight,add,2.5,Chin Up (Weighted),grip:0.5
 chin-up-assisted,Chin Up (Assisted),back,vertical-pull,machine,subtract,5,
 bent-over-row-barbell,Bent Over Row (Barbell),back,row,barbell,none,2.5,
 bent-over-row-dumbbell,Bent Over Row (Dumbbell),back,row,dumbbell,none,4,
@@ -72,16 +72,17 @@ leg-press,Leg Press,quads,leg-press,plate,none,5,
 seated-leg-press-machine,Seated Leg Press (Machine),quads,leg-press,machine,none,5,
 bulgarian-split-squat,Bulgarian Split Squat,quads,lunge,dumbbell,none,4,
 bulgarian-split-squat-bodyweight,Bulgarian Split Squat (Bodyweight),quads,lunge,bodyweight,add,0,
-lunge-dumbbell,Lunge (Dumbbell),quads,lunge,dumbbell,none,4,
+lunge-dumbbell,Lunge (Dumbbell),quads,lunge,dumbbell,none,4,,grip:0.5
 lunge-barbell,Lunge (Barbell),quads,lunge,barbell,none,2.5,
 leg-extension-machine,Leg Extension (Machine),quads,leg-extension,machine,none,5,
 squat-bodyweight,Squat (Bodyweight),quads,squat,bodyweight,add,0,Bodyweight Squat|Air Squat
-romanian-deadlift-barbell,Romanian Deadlift (Barbell),hamstrings,hinge,barbell,none,2.5,
-romanian-deadlift-dumbbell,Romanian Deadlift (Dumbbell),hamstrings,hinge,dumbbell,none,4,
+bench-hop-over,Bench Hop-Over,quads,bench-hop,bodyweight,none,0,Lateral Bench Hop|Bench Jump-Over
+romanian-deadlift-barbell,Romanian Deadlift (Barbell),hamstrings,hinge,barbell,none,2.5,,grip:0.5
+romanian-deadlift-dumbbell,Romanian Deadlift (Dumbbell),hamstrings,hinge,dumbbell,none,4,,grip:0.5
 romanian-deadlift-smith-machine,Romanian Deadlift (Smith machine),hamstrings,hinge,machine,none,2.5,
 single-leg-romanian-deadlift-barbell,Single Leg Romanian Deadlift (Barbell),hamstrings,hinge,barbell,none,2.5,
-stiff-leg-deadlift-barbell,Stiff Leg Deadlift (Barbell),hamstrings,hinge,barbell,none,2.5,
-deadlift-barbell,Deadlift (Barbell),hamstrings,hinge,barbell,none,2.5,
+stiff-leg-deadlift-barbell,Stiff Leg Deadlift (Barbell),hamstrings,hinge,barbell,none,2.5,,grip:0.5
+deadlift-barbell,Deadlift (Barbell),hamstrings,hinge,barbell,none,2.5,,grip:0.5
 good-morning-barbell,Good Morning (Barbell),hamstrings,hinge,barbell,none,2.5,
 back-extension,Back Extension,hamstrings,hinge,bodyweight,none,0,
 seated-leg-curl-machine,Seated Leg Curl (Machine),hamstrings,leg-curl,machine,none,2.5,Leg Curl (Machine)
@@ -126,3 +127,5 @@ plank,Plank,abs,core,bodyweight,none,0,
 side-plank,Side Plank,abs,core,bodyweight,none,0,
 dead-hang,Dead Hang,other,other,bodyweight,none,0,
 running,Running,other,cardio,bodyweight,none,0,
+farmers-walk,Farmers Walk,grip,carry,dumbbell,none,4,Farmers Carry|Farmer's Walk|Farmer's Carry,
+wrist-curl-dumbbell,Wrist Curl (Dumbbell),grip,wrist-curl,dumbbell,none,2,Dumbbell Wrist Curl|Forearm Curl,

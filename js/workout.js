@@ -3,54 +3,108 @@
 // An active workout holds one entry per exercise, each with its planned sets. Warm-up sets
 // come first and are excluded from progression. `focus` is the set being logged next.
 
-import { planExercise, nextSetWeight, warmupSets, finisherSets, nextTemplateId } from "./progression.js";
-import { state, exercise, bodyweight, saveActive, saveProgram, saveSessions } from "./state.js";
+import { advise } from "./goal.js";
+import { sessionBest } from "./history.js";
+import { fmtKg } from "./ui.js";
+import { planExercise, planComeback, nextSetWeight, warmupSets, pulldownWarmups, finisherSets, nextTemplateId } from "./progression.js";
+import { state, freshSince, exercise, bodyweight, saveActive, saveProgram, saveSessions } from "./state.js";
 import { splitWeighted } from "./strong.js";
 import { template, rotation, dayPlan, targetFor, restFor, warmupFor, setTrainingValue, ownTemplate, createTemplate, setTemplateSlots,
-  setSlotOption, plainBodyweight } from "./program.js";
+  setSlotOption, plainBodyweight, avoided, byUse } from "./program.js";
 import { afterSet, firstOpen as firstOpenIn } from "./rest.js";
 import { carryDown } from "./carry.js";
 import { toggleLink, moveLinked, removeLinked } from "./reorder.js";
 import { restChanged } from "./push.js";
-import { isSprint, SPRINT_M } from "./library.js";
+import { isSprint, isCarry, isPullUp, byDistance, SPRINT_M, CARRY_M } from "./library.js";
 import { cleanCardio, minutesOf, mixedList } from "./cardio.js";
 
 export const suggestedTemplateId = () => nextTemplateId(rotation(), state.sessions);
 
 /** Exercises that are held: their reps are seconds. */
-const HOLDS = new Set(["plank", "side-plank"]);
+export const HOLDS = new Set(["plank", "side-plank"]);
 
-/** Today's plan for an exercise, with nSets working sets. A new exercise with only the body asks for
- *  no weight. */
-export function planFor(id, nSets) {
-  if (isSprint(exercise(id))) {
-    const dist = state.index.get(id)?.at(-1)?.sets.at(-1).dist || SPRINT_M;
-    return { mode: "same", rir: null, reason: "", sets: Array.from({ length: nSets }, () => ({ kg: 0, reps: 1, dist })) };
+/** How many exercises of the workout in progress are attacked, leaving out entry `except`. */
+const attacksToday = (except = -1) => (state.active?.exercises ?? []).filter((x, e) => e !== except && x.goal === "attack").length;
+
+/** The advice for an exercise (see advise in goal.js), or null for a new one. With advice turned off in
+ *  Settings every exercise is maintained. */
+export function adviceFor(id, attacks = attacksToday()) {
+  const advice = advise({ entries: state.index.get(id) ?? [], ex: exercise(id), bodyweight: bodyweight(), today: new Date(), fresh: freshSince(id), attacks });
+  return advice && !state.settings.advise ? { ...advice, goal: "maintain", why: "" } : advice;
+}
+
+/** Today's plan for a carry: last time's weight, a step more, or less on the first day back. */
+function planCarry(id, nSets, goal, advice) {
+  const last = state.index.get(id)?.at(-1)?.sets, step = exercise(id).increment || 1;
+  if (!last) return { mode: "new", rir: null, reason: "New exercise: choose a weight you can hold all the way", sets: Array.from({ length: nSets }, () => ({ kg: null, reps: 1, dist: CARRY_M })) };
+  const easy = goal === "comeback" && advice.away;
+  const weight = (kg) => (easy ? Math.max(Math.min(kg, step), Math.floor((kg * 0.8) / step) * step) : goal === "maintain" ? kg : kg + step);
+  const sets = Array.from({ length: nSets }, (_, i) => { const s = last[Math.min(i, last.length - 1)]; return { kg: weight(s.kg), reps: 1, dist: s.dist || CARRY_M }; });
+  return { mode: easy ? "return" : goal === "maintain" ? "same" : "up", rir: null, sets,
+    reason: easy ? `An easy start: ${fmtKg(sets[0].kg)} kg` : goal === "maintain" ? "" : `+${fmtKg(step)} kg over the same distance` };
+}
+
+/** Today's plan for an exercise, with nSets working sets, for a goal: by default the one advised. A new
+ *  exercise with only the body asks for no weight. */
+export function planFor(id, nSets, goal = undefined, advice = adviceFor(id)) {
+  goal ??= advice?.goal ?? "maintain";
+  const ex = exercise(id), history = state.index.get(id) ?? [];
+  if (isCarry(ex)) return planCarry(id, nSets, goal, advice);
+  if (isSprint(ex)) {
+    const dist = history.at(-1)?.sets.at(-1).dist || SPRINT_M;
+    return { mode: goal === "maintain" ? "same" : advice.away ? "return" : "reps", rir: null, sets: Array.from({ length: nSets }, () => ({ kg: 0, reps: 1, dist })),
+      reason: goal === "maintain" ? "" : advice.away ? "An easy start: fewer sprints" : "One sprint more" };
   }
-  const plan = planExercise({
-    ex: exercise(id), target: targetFor(id), history: state.index.get(id) ?? [],
-    nSets, today: new Date(), bodyweight: bodyweight(), suggest: state.settings.suggest,
-  });
+  const input = { ex, target: targetFor(id), history, nSets, today: new Date(), bodyweight: bodyweight() };
+  if (goal === "comeback") return planComeback({ ...input, away: advice.away, old: advice.old });
+  const plan = planExercise({ ...input, suggest: goal === "attack", attack: true });
   if (plan.mode !== "new" || !plainBodyweight(id)) return plan;
   const reps = HOLDS.has(id) ? 30 : plan.sets[0].reps;
   return { ...plan, sets: plan.sets.map(() => ({ kg: 0, reps })),
     reason: HOLDS.has(id) ? "New exercise: log the seconds you hold it as reps" : `New exercise: aim for ${reps} reps` };
 }
 
-/** Sets of an exercise without a slot: three, or as many sprints as last time. */
-const usualSets = (id) => (isSprint(exercise(id)) && state.index.get(id)?.at(-1)?.sets.length) || 3;
+/** Sets of an exercise without a slot: three, or for sprints as many as last time, by its goal. */
+function usualSets(id, goal, advice) {
+  const last = isSprint(exercise(id)) && state.index.get(id)?.at(-1)?.sets.length;
+  if (!last) return 3;
+  return goal === "maintain" ? last : advice.away ? Math.max(1, Math.round(last * 0.7)) : last + 1;
+}
 
-function entryFor(id, slot, nSets = slot?.sets ?? usualSets(id)) {
-  const plan = planFor(id, nSets);
+/** The lat pulldown to warm up on: the one used most, of those that are not avoided. */
+const pulldown = () => [...state.library.exercises.keys()].filter((id) => id.startsWith("lat-pulldown") && !avoided(id)).sort(byUse())[0];
+
+/** The warm-up sets of an exercise before a working weight. A pull-up gets them on the lat pulldown (`as` holds
+ *  its id), except in a workout at home. */
+function warmupsFor(id, workKg, home = atHome()) {
+  const ex = exercise(id), other = isPullUp(ex) && !home ? pulldown() : null;
+  const last = other && state.index.get(other)?.at(-1);
+  const sets = other
+    ? pulldownWarmups({ best: last && sessionBest(last.sets, exercise(other), bodyweight()).e1rm, bodyweight: bodyweight(), increment: exercise(other).increment }).map((w) => ({ ...w, as: other }))
+    : warmupSets(workKg, ex);
+  return sets.map((w) => ({ warmup: true, ...(w.as ? { as: w.as } : {}), kg: w.kg, reps: w.reps, rir: null, done: false }));
+}
+/** Whether a training day or template has only exercises with the body, for a workout at home. */
+const homeOnly = (ids) => ids.length > 1 && ids.every(plainBodyweight);
+const atHome = () => Boolean(state.active?.template) && homeOnly(state.active.exercises.map((x) => x.ex));
+
+/** The parts of an entry that hold its goal: `push` is what the switch offers beside maintenance, and `why`
+ *  the reason of the advice, which `advised` holds. */
+const goalParts = (advice) => (advice ? { goal: advice.goal, advised: advice.goal, push: advice.push, why: advice.why } : {});
+
+function entryFor(id, slot, nSets = slot?.sets, attacks = attacksToday(), home = atHome()) {
+  const advice = adviceFor(id, attacks);
+  nSets ??= usualSets(id, advice?.goal, advice);
+  const plan = planFor(id, nSets, advice?.goal, advice);
   const warmup = warmupFor(id);
-  const warmups = warmup ? warmupSets(plan.sets[0].kg, exercise(id)) : [];
+  const warmups = warmup ? warmupsFor(id, plan.sets[0].kg, home) : [];
   const last = plan.sets.at(-1);
   const finisher = slot?.finisher ?? "";
   return {
-    ex: id, slot: slot?.id ?? null, superset: Boolean(slot?.superset), finisher, warmup, note: "",
-    plan: { mode: plan.mode, reason: plan.reason },
+    ex: id, ...goalParts(advice), slot: slot?.id ?? null, superset: Boolean(slot?.superset), finisher, warmup, note: "",
+    plan: { mode: plan.mode, reason: plan.reason, rir: plan.rir },
     sets: [
-      ...warmups.map((w) => ({ warmup: true, kg: w.kg, reps: w.reps, rir: null, done: false })),
+      ...warmups,
       ...plan.sets.map((s) => ({ kg: s.kg, planKg: s.kg, reps: s.reps, planReps: s.reps, ...(s.dist ? { dist: s.dist, planDist: s.dist } : {}), rir: plan.rir, done: false })),
       ...finisherSets(finisher, last.kg, last.reps, exercise(id)).map((s) => ({ ...s, done: false })),
     ],
@@ -60,9 +114,17 @@ function entryFor(id, slot, nSets = slot?.sets ?? usualSets(id)) {
 /** Start a training day or template, or an empty workout when templateId is null. */
 export async function startWorkout(templateId) {
   const t = templateId ? template(templateId) : null;
+  let attacks = 0;
+  const day = t ? dayPlan(t) : [];
+  const home = homeOnly(day.map((x) => x.id));
+  const planned = ({ slot, id, rotated }) => {
+    const entry = entryFor(id, slot, slot.sets, attacks, home);
+    if (entry.goal === "attack") attacks += 1;
+    return { ...entry, ...(rotated ? { rotated } : {}) };
+  };
   state.active = {
     id: `app-${Date.now().toString(36)}`, start: localIso(new Date()), template: t?.id ?? null, name: t?.name ?? "Workout",
-    exercises: t ? dayPlan(t).map(({ slot, id, rotated }) => ({ ...entryFor(id, slot), ...(rotated ? { rotated } : {}) })) : [],
+    exercises: day.map(planned),
     rest: null,
   };
   // The clocks of the template's cardio stand at zero until they are started.
@@ -82,15 +144,17 @@ export const adaptive = () => !template(state.active.template)?.custom;
 /**
  * Set the weights of an entry's open working sets from its plan and its logged sets. Each logged
  * set with RIR adjusts the open sets after it (see nextSetWeight), in order, so logging and
- * undoing sets give the same weights. With suggestions turned off the open sets keep their plan.
+ * undoing sets give the same weights. An exercise in maintenance keeps its plan.
  * Open finisher sets follow the last working set. Sets whose weight was edited keep it.
  */
 function replan(entry) {
   const ex = exercise(entry.ex);
-  const target = targetFor(entry.ex);
+  const range = targetFor(entry.ex);
+  // A plan with less in reserve than the target does not make the next sets lighter when it is met.
+  const target = { ...range, rir: [Math.min(range.rir[0], entry.plan?.rir ?? range.rir[0]), range.rir[1]] };
   const work = entry.sets.filter(isWorking);
   for (const s of work) if (!s.done && !s.edited) s.kg = s.planKg ?? s.kg;
-  if (state.settings.suggest) work.forEach((done, i) => {
+  if (entry.goal && entry.goal !== "maintain") work.forEach((done, i) => {
     if (!done.done) return;
     for (const later of work.slice(i + 1)) {
       if (later.done || later.edited) continue;
@@ -105,6 +169,39 @@ function replan(entry) {
   });
 }
 
+/**
+ * Change the goal of entry e for today: "maintain", or the entry's push (see goalParts). The sets that are
+ * neither logged nor typed in get the new plan, and so do the warm-ups while none of them is.
+ */
+export async function setGoal(e, goal) {
+  const entry = state.active.exercises[e], ex = exercise(entry.ex);
+  const advice = adviceFor(entry.ex, attacksToday(e));
+  Object.assign(entry, { goal, push: entry.push ?? advice.push });
+  const untouched = (s) => !s.done && !s.edited && !s.repsEdited && !s.distEdited;
+  if (isSprint(ex) && !entry.slot) {
+    const n = usualSets(entry.ex, goal, advice), work = () => entry.sets.filter(isWorking);
+    while (work().length < n) addWorkingSet(entry, () => ({ ...entryFor(entry.ex, null, 1).sets[0] }));
+    while (work().length > n && untouched(work().at(-1))) entry.sets.splice(entry.sets.indexOf(work().at(-1)), 1);
+  }
+  const work = entry.sets.filter(isWorking);
+  const plan = planFor(entry.ex, work.length, goal, advice);
+  work.forEach((s, i) => {
+    if (s.done) return;
+    const { kg, reps } = plan.sets[i];
+    if (!s.edited) Object.assign(s, { kg, planKg: kg });
+    if (!s.repsEdited) Object.assign(s, { reps, planReps: reps });
+    s.rir = plan.rir;
+  });
+  entry.plan = { mode: plan.mode, reason: plan.reason, rir: plan.rir };
+  const warm = entry.sets.filter((s) => s.warmup);
+  if (warm.length && warm.every(untouched) && work.length) {
+    entry.sets = [...warmupsFor(entry.ex, work[0].kg), ...entry.sets.filter((s) => !s.warmup)];
+  }
+  replan(entry);
+  state.active.focus = firstOpen(state.active.focus?.e ?? e);
+  await saveActive();
+}
+
 /** Turn the warm-up sets of entry e on or off, and store the choice as the exercise's own value (see setTrainingValue). */
 export async function setWarmups(e, on) {
   const entry = state.active.exercises[e];
@@ -112,8 +209,7 @@ export async function setWarmups(e, on) {
   entry.warmup = on;
   entry.sets = entry.sets.filter((x) => !x.warmup || x.done);
   if (on && !entry.sets.some((x) => x.warmup)) {
-    const warmups = warmupSets(first?.kg, exercise(entry.ex));
-    entry.sets.unshift(...warmups.map((w) => ({ warmup: true, kg: w.kg, reps: w.reps, rir: null, done: false })));
+    entry.sets.unshift(...warmupsFor(entry.ex, first?.kg));
   }
   state.active.focus = firstOpen(e);
   await setTrainingValue("exercise", entry.ex, "warmup", on);
@@ -130,9 +226,14 @@ export async function setType(e, s, type) {
   const set = entry.sets[s];
   delete set.warmup;
   delete set.type;
+  // A warm-up on another exercise becomes a set of this one, with the weight of its working sets.
+  if (set.as && type !== "warmup") {
+    delete set.as;
+    set.kg = entry.sets.find((x) => x !== set && isWorking(x))?.kg ?? 0;
+  }
   if (type === "warmup") Object.assign(set, { warmup: true, rir: null });
   else if (type) Object.assign(set, { type, rir: 0 });
-  else if (!isSprint(exercise(entry.ex))) set.rir ??= targetFor(entry.ex).rir[0];
+  else if (!byDistance(exercise(entry.ex))) set.rir ??= targetFor(entry.ex).rir[0];
   entry.finisher = entry.sets.find((x) => x.type)?.type ?? "";
   replan(entry);
   setSlotOption(state.active.template, entry.slot, "finisher", entry.finisher);
@@ -185,7 +286,8 @@ export const workingSets = (entry) => entry.sets.filter(isWorking).length;
 /** Add a working set to an entry, after its last one and before the finisher sets. `make` returns
  *  the set, given the one to copy the weight and reps from. */
 export function addWorkingSet({ sets }, make) {
-  const last = sets.findLast(isWorking) ?? sets.at(-1);
+  const near = sets.findLast(isWorking) ?? sets.at(-1);
+  const last = near?.as ? { kg: 0 } : near;
   sets.splice(sets.findLastIndex((x) => !x.type) + 1, 0, make({ kg: last?.kg, reps: last?.reps ?? 8, rir: last?.rir, ...(last?.dist ? { dist: last.dist } : {}) }));
 }
 
@@ -196,7 +298,8 @@ export const entryLayout = (entry) => ({ id: entry.slot, sets: workingSets(entry
 /** Replace entry e by exercise id in the same layout (see entryLayout). Its warm-ups, weights and
  *  reps are planned for the new exercise. */
 export function swapExercise(e, id) {
-  state.active.exercises[e] = entryFor(id, entryLayout(state.active.exercises[e]));
+  const layout = entryLayout(state.active.exercises[e]);
+  state.active.exercises[e] = entryFor(id, layout, layout.sets, attacksToday(e));
   state.active.focus = firstOpen(e);
   return saveActive();
 }
@@ -246,7 +349,7 @@ export function removeExercise(e) {
 
 export function addSet(e) {
   const entry = state.active.exercises[e];
-  if (!entry.sets.length && isSprint(exercise(entry.ex))) state.active.exercises[e].sets = entryFor(entry.ex, null, 1).sets;
+  if (!entry.sets.length && byDistance(exercise(entry.ex))) state.active.exercises[e].sets = entryFor(entry.ex, null, 1).sets;
   else addWorkingSet(entry, ({ kg = null, reps, rir, dist }) => (
     { kg, planKg: kg, reps, planReps: reps, ...(dist ? { dist, planDist: dist } : {}), rir: dist ? null : rir ?? 1, done: false }));
   state.active.focus = firstOpen(e);
@@ -310,11 +413,11 @@ export async function updateTemplate() {
 export async function finishWorkout() {
   const a = state.active;
   const exercises = a.exercises
-    .map((x) => ({ ex: x.ex, slot: x.slot, ...(x.note ? { note: x.note } : {}),
-      sets: x.sets.filter((s) => s.done).map(({ kg, reps, dist, rir, warmup, type }) => ({
-        kg: kg ?? 0, reps, ...(dist ? { dist } : {}), ...(rir != null && !warmup ? { rir } : {}), ...(warmup ? { warmup } : {}), ...(type ? { type } : {}) })) }))
+    .map((x) => ({ ex: x.ex, slot: x.slot, ...(x.goal ? { goal: x.goal } : {}), ...(x.note ? { note: x.note } : {}),
+      sets: x.sets.filter((s) => s.done).map(({ kg, reps, dist, rir, warmup, type, as }) => ({
+        kg: kg ?? 0, reps, ...(dist ? { dist } : {}), ...(rir != null && !warmup ? { rir } : {}), ...(warmup ? { warmup, ...(as ? { as } : {}) } : {}), ...(type ? { type } : {}) })) }))
     .filter((x) => x.sets.length);
-  const cardio = cleanCardio((a.cardio ?? []).map((c) => ({ kind: c.kind, min: minutesOf(c) })));
+  const cardio = cleanCardio((a.cardio ?? []).map((c) => ({ kind: c.kind, min: minutesOf(c), bpm: c.bpm })));
   const session = { id: a.id, start: a.start, name: a.name, template: a.template,
     durationMin: Math.round((Date.now() - new Date(a.start)) / 60000), source: "app", ...(cardio.length ? { cardio } : {}), exercises };
   const logged = exercises.length || cardio.length;

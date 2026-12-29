@@ -6,11 +6,13 @@
 import { state, exercise, saveProgram } from "../state.js";
 import { template, splits, activeSplit, rotation, dayPlan, ownTemplate, createTemplate, addTemplateSlot, addTemplateCardio, replaceTemplateSlot,
   forkDay, resetDay, slotLabel, FINISHERS, FINISHER_LABEL } from "../program.js";
-import { suggestedTemplateId, planFor, startWorkout } from "../workout.js";
+import { suggestedTemplateId, adviceFor, planFor, startWorkout } from "../workout.js";
 import { sessionsWithin } from "../history.js";
+import { RETURN_AFTER_DAYS, daysBetween } from "../progression.js";
 import { CARDIO, cardioWithin, mixedList } from "../cardio.js";
 import { cardioButtons } from "./cardio.js";
-import { actions, ask, choose, esc, fmtKg, plural, since, modeBadge, icon, linkButton } from "../ui.js";
+import { actions, ask, choose, esc, fmtLoad, plural, since, modeBadge, icon, linkButton } from "../ui.js";
+import { bodyOnly, isSprint } from "../library.js";
 import { toggleLink } from "../reorder.js";
 import { editor } from "./editor.js";
 import { starMark } from "./star.js";
@@ -34,14 +36,18 @@ export function today() {
   const perWeek = sessionsWithin(state.sessions, new Date(), 28) / 4;
   const split = activeSplit();
 
+  let attacks = 0;
   const rows = inOrder(t, dayPlan(t).map(({ slot, id, rotated }) => {
-    const plan = planFor(id, slot.sets);
+    const advice = adviceFor(id, attacks);
+    if (advice?.goal === "attack") attacks += 1;
+    const plan = planFor(id, slot.sets, advice?.goal, advice);
     const first = plan.sets[0];
-    const load = first.dist ? `${first.dist} m` : first.kg == null ? "choose" : `${fmtKg(first.kg)} kg`;
+    const body = bodyOnly(exercise(id)) && !first.kg;
+    const load = body ? `${first.reps} reps` : first.kg == null ? "choose" : isSprint(exercise(id)) ? `${first.dist} m` : `${fmtLoad(first.kg, exercise(id))} kg`;
     return `
       <div class="plan-row">
         <div class="grow"><div class="eyebrow">${esc(slot.name ? slotLabel(slot, id) : exercise(id).muscle)}</div><div class="ellipsis">${starMark(id)} ${esc(exercise(id).name)}</div>${rotated ? `<div class="small muted ellipsis">Replaces ${esc(exercise(rotated.from).name)}</div>` : ""}</div>
-        <div class="target num">${load}<div class="small muted">${first.dist ? plural(slot.sets, "sprint") : `${slot.sets} × ${first.reps}`}${slot.finisher ? ` + ${slot.finisher === "drop" ? "drop" : "myo"}` : ""}</div></div>
+        <div class="target num">${load}<div class="small muted">${body ? plural(slot.sets, "set") : first.dist ? (isSprint(exercise(id)) ? plural(slot.sets, "sprint") : `${slot.sets} × ${first.dist} m`) : `${slot.sets} × ${first.reps}`}${slot.finisher ? ` + ${slot.finisher === "drop" ? "drop" : "myo"}` : ""}</div></div>
         <div>${modeBadge(plan.mode)}</div>
       </div>`;
   }), (name) => `
@@ -67,8 +73,15 @@ export function today() {
       export it there as CSV and import the file in <a href="#setup">Settings</a>.</p>
     </section>`;
 
+  // After a long time without a workout.
+  const back = last && !state.active && daysBetween(new Date(last.start), new Date()) > RETURN_AFTER_DAYS ? `
+    <section class="card">
+      <h2>Welcome back</h2>
+      <p class="muted" style="margin:4px 0 0">Good to see you. Your exercises start easier today, and build up from there.</p>
+    </section>` : "";
+
   const body = `
-    ${welcome}
+    ${welcome}${back}
     <div class="stats three">
       <a class="stat" ${last ? `href="#session-${encodeURIComponent(last.id)}"` : ""}><b class="num">${!last ? "–" : since(new Date(last.start)) === "0 d" ? "today" : `${since(new Date(last.start))} ago`}</b><span>last workout</span></a>
       <a class="stat" href="#history" data-action="history-calendar"><b class="num">${perWeek.toFixed(1)}</b><span>workouts per week, last 4 weeks</span></a>

@@ -3,10 +3,11 @@
 <title>Progression tests</title>
 <pre id="out">running</pre>
 <script type="module">
-import { e1rm, planExercise, nextSetWeight, warmupSets, finisherSets, nextTemplateId } from "../js/progression.js";
+import { e1rm, planExercise, planComeback, pulldownWarmups, nextSetWeight, warmupSets, finisherSets, nextTemplateId } from "../js/progression.js";
 import { indexByExercise, sessionRecords, beatsE1rm, stalled, records, muscleShares, weeklyStats, weekNumber, trackRecord, cleanSession, setCount } from "../js/history.js";
 import { cleanCardio, mixedList } from "../js/cardio.js";
 import { patch } from "../js/patch.js";
+import { advise, freshStartAfter, backOnTop } from "../js/goal.js";
 import { VERSION } from "../js/version.js";
 import { DEFAULT_AVOID, cleanProgram, trainingValue, warmupFor, builtinDays, dayPlan, template, proposeChange } from "../js/program.js";
 import { state, cleanSettings, storedSettings } from "../js/state.js";
@@ -17,7 +18,7 @@ import { carryDown, isUntouched } from "../js/carry.js";
 import { entryLayout, addWorkingSet } from "../js/workout.js";
 import { moveItem, toggleLink, moveLinked, removeLinked } from "../js/reorder.js";
 import { loadLibrary } from "../js/library.js";
-import { encryptPush, fromBase64 } from "../js/push.js";
+import { encryptPush, fromBase64, alertsOf } from "../js/push.js";
 import pushServer, { Scheduler } from "../push/worker.js";
 
 const results = [];
@@ -177,11 +178,61 @@ check("weigh-ins: comma decimals, semicolons and timestamps", weighIns(parseCsv(
 
 const lifts = (...list) => list.map(([d, ...sets]) => ({ date: new Date(2026, 11, d), sessionId: `s${d}`, sets: sets.map(([kg, reps, sec]) => ({ kg, reps, ...(sec ? { sec } : {}) })) }));
 const trackOf = (r) => [r.measure, r.sessions.map((x) => x.value), r.milestones.map((m) => [m.value, m.set.reps, m.gain, m.most?.reps ?? null])];
+const attackOf = (sets, ex = {}, target = { reps: [5, 8], rir: [1, 2] }) => { const p = planExercise({ ex: { load: "none", increment: 2.5, ...ex }, target, history: [{ date: new Date(2026, 11, 20), sets }], nSets: sets.length, today: new Date(2026, 11, 24), bodyweight: 80, attack: true }); return [p.mode, p.sets[0].kg, p.sets.map((s) => s.reps)]; };
+const did = (kg, rir, ...reps) => reps.map((r) => ({ kg, reps: r, rir }));
+const T0 = new Date(2026, 11, 29);
+const log = (...list) => list.map(([ago, kg, reps, goal]) => ({ date: new Date(2026, 11, 29 - ago), sets: [{ kg, reps, rir: 0 }], ...(goal ? { goal } : {}) }));
+const BP = { load: "none", increment: 2.5 };
+const advice = (entries, more = {}) => { const a = advise({ entries, ex: BP, bodyweight: 80, today: T0, ...more }); return a && [a.goal, a.push]; };
+check("advice: none for a new exercise", advice([]), null);
+check("advice: once more after a first time", advice(log([5, 100, 5])), ["maintain", "attack"]);
+check("advice: attack a week after the last one", advice(log([16, 95, 5], [9, 100, 5, "attack"], [4, 100, 5, "maintain"])), ["attack", "attack"]);
+check("advice: maintain within a week of an attack", advice(log([12, 95, 5], [3, 100, 5, "attack"])), ["maintain", "attack"]);
+check("advice: old workouts that went up were attacks", advice(log([12, 95, 5], [3, 100, 5])), ["maintain", "attack"]);
+check("advice: maintain after an attack that fell short", advice(log([18, 100, 5], [9, 102.5, 3, "attack"])), ["maintain", "attack"]);
+check("advice: three attacks in a workout is enough", advice(log([20, 100, 5], [12, 100, 5]), { attacks: 3 }), ["maintain", "attack"]);
+check("advice: no rhythm, no attack", advice(log([60, 100, 5], [45, 100, 5], [30, 100, 5], [16, 100, 5])), ["maintain", "attack"]);
+check("advice: back on top after a month away", advice(log([50, 100, 5], [40, 100, 5], [35, 100, 5])), ["comeback", "comeback"]);
+check("advice: still on the way back up", advice(log([60, 100, 5], [50, 100, 5], [8, 85, 5, "comeback"], [3, 90, 5, "comeback"])), ["comeback", "comeback"]);
+check("advice: back at the old level it is over", advice(log([60, 100, 5], [50, 100, 5], [16, 95, 5, "comeback"], [8, 100, 5, "comeback"])), ["attack", "attack"]);
+check("advice: a fresh start leaves the old level behind", advice(log([60, 100, 5], [50, 100, 5], [8, 80, 5, "comeback"]), { fresh: new Date(2026, 11, 21) }), ["maintain", "attack"]);
+const BACK = { ex: BP, target: { reps: [5, 8], rir: [1, 2] }, nSets: 3, bodyweight: 80 };
+const back = (more) => { const p = planComeback({ ...BACK, ...more }); return [p.sets[0].kg, p.sets.map((s) => s.reps)]; };
+check("comeback: an easier first day", back({ history: log([42, 100, 5]), away: 42, old: 116.7 }), [87.5, [6, 6, 6]]);
+check("comeback: steps grow with the distance", back({ history: log([4, 80, 6]), old: 120 }), [85, [5, 5, 5]]);
+check("comeback: reps without weights, easy first", back({ ex: { load: "none", increment: 0 }, history: log([42, 0, 20]), away: 42, old: 20 }), [0, [16, 16, 16]]);
+check("comeback: and then a third of the way", back({ ex: { load: "none", increment: 0 }, history: log([4, 0, 11]), old: 20 }), [0, [14, 14, 14]]);
+check("fresh start: asked after a month, below the old level", [freshStartAfter(log([60, 100, 5], [50, 100, 5], [2, 85, 5]), 2, BP, 80), freshStartAfter(log([60, 100, 5], [50, 100, 5], [2, 100, 5]), 2, BP, 80), freshStartAfter(log([40, 100, 5], [20, 100, 5], [2, 85, 5]), 2, BP, 80)], [48, 0, 0]);
+check("fresh start: bests count anew, and the old one stays", ((r) => [r.best.value, r.allTime.value, r.milestones.map((m) => [m.value, Boolean(m.start), Boolean(m.fresh), m.gain])])(trackRecord(log([60, 100, 5], [50, 110, 1], [8, 80, 5], [3, 85, 5]), BP, new Date(2026, 11, 21))), [85, 110, [[100, true, false, 0], [110, false, false, 10], [80, true, true, 0], [85, false, false, 5]]]);
+check("clean: a fresh start is a date per exercise", cleanProgram({ version: 3, custom: [], fresh: { "pull-up": "2026-12-01T10:00:00", "chin-up": "<b>" } }).fresh, { "pull-up": "2026-12-01T10:00:00" });
+{
+  const bench = { pattern: "horizontal-press", equipment: "barbell", increment: 2.5 }, now = new Date(2026, 11, 29);
+  const log = (list) => list.map(([days, kg]) => ({ date: new Date(2026, 11, 29 - days), sets: [{ kg, reps: 5 }] }));
+  const top = (kg, list, logged = [], more = {}) => backOnTop({ kg, reps: 5, ...more }, logged.map((x) => ({ kg: x, reps: 5 })), log(list), bench, 100, now);
+  const dip = [[40, 100], [35, 100], [30, 100], [20, 90], [12, 92.5], [5, 95]];
+  check("back on top: the first set at the old average after a dip", [top(97.5, dip), top(95, dip), top(100, dip, [97.5]), top(100, dip, [90])], [true, false, false, true]);
+  check("back on top: not for a warm-up, and not for one bad day", [top(100, dip, [], { warmup: true }), top(100, [[20, 100], [15, 100], [10, 100], [5, 90]])], [false, false]);
+  check("back on top: not again until the next dip", top(100, [...dip, [2, 100]]), false);
+  check("back on top: at once after a long time away", [top(100, [[70, 100], [65, 100], [60, 100]]), top(90, [[70, 100], [65, 100], [60, 100]])], [true, false]);
+  check("back on top: one good day is not a level", top(100, [[50, 90], [40, 110], [30, 90], [20, 80], [10, 80]]), true);
+  check("back on top: a peak day does not raise the old level", top(100, [[60, 110], ...dip]), true);
+  check("back on top: the best of the last year too, not only of all time", top(100, [[900, 140], [890, 140], [880, 140], ...dip]), true);
+  check("back on top: needs three workouts", top(100, [[70, 100], [60, 100]]), false);
+}
+check("warm-up: on the lat pulldown, by its log or else by bodyweight", [pulldownWarmups({ best: 100, bodyweight: 105, increment: 2.5 }), pulldownWarmups({ bodyweight: 105, increment: 2.5 })].map((l) => l.map((s) => [s.reps, s.kg])), [[[10, 50], [5, 65]], [[10, 40], [5, 57.5]]]);
+check("clean: a warm-up on another exercise is kept, on warm-ups only", cleanSession({ id: "a", start: "2026-01-01T10:00", exercises: [{ ex: "pull-up", sets: [{ kg: 40, reps: 10, warmup: true, as: "lat-pulldown-cable" }, { kg: 0, reps: 7, as: "lat-pulldown-cable" }] }] }).exercises[0].sets.map((s) => s.as ?? null), ["lat-pulldown-cable", null]);
+check("attack: the next plates when that is the smallest step", attackOf(did(100, 0, 5, 5, 4)), ["up", 102.5, [5, 5, 4]]);
+check("attack: a rep more when that is the smallest step", attackOf(did(60, 0, 5, 4, 3)), ["reps", 60, [6, 5, 4]]);
+check("attack: never lighter, also below the range", attackOf(did(110, 0, 1)), ["reps", 110, [2]]);
+check("attack: above the range it goes for the weight", attackOf(did(32, 0, 16, 16, 16), { increment: 4 }, { reps: [8, 12], rir: [0, 1] }), ["up", 36, [11, 11, 11]]);
+check("attack: less help is the step up", attackOf(did(20, 0, 8), { load: "subtract" }, { reps: [5, 8], rir: [0, 1] })[1] <= 20, true);
+check("attack: a rep more without weights", attackOf(did(0, 0, 20, 20), { increment: 0 }), ["reps", 0, [21, 21]]);
 check("track record: heaviest first, however few the reps", trackOf(trackRecord(lifts([1, [100, 5], [105, 2]], [5, [110, 1], [100, 6]], [9, [90, 8]], [12, [110, 3]], [15, [115, 0]]), { load: "none" })),
   ["kg", [105, 110, 90, 110], [[105, 2, 0, null], [110, 1, 5, 3]]]);
 check("track record: less help is better", trackOf(trackRecord(lifts([1, [30, 8]], [5, [20, 5]], [9, [25, 9]]), { load: "subtract" })), ["help", [30, 20, 25], [[30, 8, 0, null], [20, 5, 10, null]]]);
 check("track record: reps without weights", trackOf(trackRecord(lifts([1, [0, 8]], [5, [0, 11], [0, 9]]), { load: "add" })), ["reps", [8, 11], [[8, 8, 0, null], [11, 11, 3, null]]]);
 check("track record: seconds for holds", trackOf(trackRecord(lifts([1, [0, 0, 40]], [5, [0, 0, 60]]), { load: "none" })), ["sec", [40, 60], [[40, 0, 0, null], [60, 0, 20, null]]]);
+check("muscles: an exercise can have its own", muscleShares("p", { exercises: new Map([["p", { muscle: "back", pattern: "row", also: [["grip", 0.5]] }]]), patterns: new Map([["row", { secondary: [["biceps", 0.5]] }]]) }), [["back", 1], ["biceps", 0.5], ["grip", 0.5]]);
 check("track record: sprints go by their number", ((r) => [r.measure, r.sessions.map((x) => x.value), r.milestones.map((m) => m.value)])(trackRecord([[1, 3], [5, 5], [9, 4]].map(([d, n]) => ({ date: new Date(2026, 11, d), sessionId: `s${d}`, sets: Array.from({ length: n }, () => ({ kg: 0, reps: 1, dist: 50 })) })), { load: "none", pattern: "sprint" })), ["sprints", [3, 5, 4], [3, 5]]);
 check("track record: nothing logged", trackRecord([], { load: "none" }).best, null);
 check("weeks: numbered as in European calendars", [[2026, 11, 28], [2027, 0, 4], [2025, 11, 29], [2024, 11, 30], [2026, 2, 30]].map((d) => weekNumber(new Date(...d))), [53, 1, 1, 1, 14]);
@@ -359,6 +410,7 @@ check("settings: an unknown sound falls back to the bell", cleanSettings({ sound
   check("avoid: no built-in day plans an avoided exercise", planned.filter((id) => !id || DEFAULT_AVOID.includes(id)), []);
   check("avoid: every slot still has an exercise of its own", state.library.splits.flatMap((s) => s.days.filter((d) => !d.ref)).every((d) => new Set(ids(d.id)).size === d.slots.length), true);
   check("avoid: the default list holds only known exercises", DEFAULT_AVOID.filter((id) => !state.library.exercises.has(id)), []);
+  check("cardio: a possible peak heart rate is kept", cleanCardio([{ kind: "boxing", min: 45, bpm: "172" }, { kind: "padel", min: 9, bpm: 900 }]), [{ kind: "boxing", min: 45, bpm: 172 }, { kind: "padel", min: 9 }]);
   check("cardio: known kinds with a minute or more", cleanCardio([{ kind: "boxing", min: 45.4 }, { kind: "chess", min: 10 }, { kind: "padel", min: 0 }]), [{ kind: "boxing", min: 45 }]);
   check("cardio: stands among the exercises", mixedList({ exercises: [1, 2], cardio: [{ at: 1 }, { at: 2 }] }), [{ e: 0 }, { c: 0 }, { e: 1 }, { c: 1 }]);
   {
@@ -386,6 +438,14 @@ const toBase64 = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "
   check("push: RFC 8291 example ciphertext", toBase64(body.slice(86)), "8pfeW0KbunFT06SuDKoJH9Ql87S1QUrdirN6GcG7sFz1y1sqLgVi1VhjVkHsUoEsbI_0LpXMuGvnzQ");
 }
 {
+  {
+    const min = 60000, now = 1000 * min, ex = [{ ex: "pull-up", sets: [{ kg: 5, reps: 8 }] }];
+    const at = (active, touched = now) => alertsOf(active, touched, now).map((x) => [x.tag, (x.at - now) / min]);
+    check("alerts: idle after 20 minutes and 40 later, after the end of the rest", at({ exercises: ex, focus: { e: 0, s: 0 }, rest: { endsAt: now + 2 * min } }), [["rest", 2], ["idle", 20], ["idle", 60]]);
+    check("alerts: counted from the last touch, without what is past", at({ exercises: ex, rest: { endsAt: now - min } }, now - 25 * min), [["idle", 35]]);
+    check("alerts: no reminder while cardio runs, only once it stopped", [at({ exercises: [], cardio: [{ start: 0 }] }), at({ exercises: [], cardio: [{ start: 0, end: 5 }] }).length], [[], 2]);
+    check("alerts: none without a workout", at(null), []);
+  }
   // The push server against an in-memory stand-in for Durable Object storage.
   const store = new Map();
   let alarm = null;

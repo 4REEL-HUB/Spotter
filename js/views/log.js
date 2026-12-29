@@ -1,20 +1,21 @@
 // History: logged sessions by month with their exercises and best sets, and the page of one
 // session, which can also be edited (see editor.js).
 
-import { state, exercise, bodyweight, saveSessions, deleteSession } from "../state.js";
+import { state, freshSince, exercise, bodyweight, saveSessions, deleteSession } from "../state.js";
 import { working, volumeOf, bestSet, setCount, setE1rm, sessionBest } from "../history.js";
-import { actions, ask, choose, esc, fmtDate, fmtKg, plural, ordinal, toast, sprintSet, RECORD_LABEL } from "../ui.js";
-import { isSprint, blankSet } from "../library.js";
-import { SET_TYPES, SET_TYPE_LABEL } from "../program.js";
+import { actions, icon, ask, choose, esc, fmtDate, fmtKg, fmtLoad, onOther, plural, ordinal, toast, sprintSet, carrySet, RECORD_LABEL } from "../ui.js";
+import { isSprint, isCarry, byDistance, bodyOnly, blankSet } from "../library.js";
+import { SET_TYPES, SET_TYPE_LABEL, startFresh } from "../program.js";
+import { freshStartAfter } from "../goal.js";
 import { isWorking, workingSets, addWorkingSet } from "../workout.js";
 import { editor } from "./editor.js";
 import { starMark } from "./star.js";
-import { CARDIO, sessionCardio } from "../cardio.js";
+import { CARDIO, cleanBpm, sessionCardio } from "../cardio.js";
 import "./calendar.js";
 
 const PAGE = 30;
 /** The cardio of a session, one line each. */
-const cardioLines = (s, cls) => (s.cardio ?? []).map((c) => `<div class="${cls}"><span>${CARDIO[c.kind]}</span><span class="num muted">${c.min} min</span></div>`).join("");
+const cardioLines = (s, cls) => (s.cardio ?? []).map((c) => `<div class="${cls}"><span>${CARDIO[c.kind]}</span><span class="num muted">${c.min} min${c.bpm ? ` · <span class="peak" aria-label="Peak heart rate">${icon.heart}${c.bpm}</span>` : ""}</span></div>`).join("");
 /** "W", "D" or "M" for warm-ups, drop sets and myo-reps mini-sets; working sets are numbered. */
 const setLabel = (x) => (x.warmup ? "W" : x.type === "drop" ? "D" : x.type === "myo" ? "M" : null);
 const time = (d) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -23,6 +24,7 @@ const time = (d) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit
 function setText(s, ex) {
   if (!s) return "";
   if (sprintSet(s)) return `${s.dist} m`;
+  if (carrySet(s)) return `${s.dist} m × ${fmtKg(s.kg)} kg`;
   if (!s.kg) return `${s.reps} reps`;
   return `${s.reps} × ${ex?.load === "add" ? "+" : ex?.load === "subtract" ? "−" : ""}${fmtKg(s.kg)} kg`;
 }
@@ -64,6 +66,31 @@ export function historyView() {
   return { title: "History", tab: "log", body: `<button class="btn block" style="margin-top:8px" data-action="calendar">Show calendar</button>` + parts.join("") + more };
 }
 
+/** After a workout with exercises that had been left alone for a long time: whether to start those fresh. */
+function freshCard(s) {
+  const list = s.exercises.flatMap(({ ex: id }) => {
+    const ex = exercise(id), entries = state.index.get(id) ?? [];
+    const i = entries.findIndex((e) => e.sessionId === s.id);
+    const on = state.program.fresh?.[id] === s.start;
+    const away = ex && (on || !freshSince(id) || freshSince(id) < new Date(s.start)) ? freshStartAfter(entries, i, ex, bodyweight()) : 0;
+    return away ? [{ id, away, on }] : [];
+  });
+  if (!list.length) return "";
+  const open = list.filter((x) => !x.on);
+  return `
+      <section class="card fresh">
+        <div class="eyebrow">Welcome back</div>
+        <p>You had been away from ${list.length === 1 ? "this one" : "these"} for a while. With a fresh start, new bests count from today. Your old records stay in your history.</p>
+        ${list.map(({ id, away, on }) => `<div class="tv-row"><div class="grow"><b>${esc(exercise(id).name)}</b><div class="small muted">${Math.round(away / 7)} weeks away</div></div>
+          <button class="chip small ${on ? "on" : ""}" data-action="fresh" data-id="${id}" data-session="${on ? "" : esc(s.id)}">${on ? "Fresh start ✓" : "Start fresh"}</button></div>`).join("")}
+        ${open.length > 1 ? `<button class="btn block" data-action="fresh-all" data-ids="${open.map((x) => x.id).join(" ")}" data-session="${esc(s.id)}">Start all of them fresh</button>` : ""}
+      </section>`;
+}
+actions["fresh-all"] = async ({ ids, session }) => {
+  const { start } = state.sessions.find((s) => s.id === session);
+  for (const id of ids.split(" ")) await startFresh(id, start);
+};
+
 /** The screen after finishing a workout: its number, its stats and its records. */
 export function summaryView(id) {
   const s = state.sessions.find((x) => x.id === id);
@@ -71,7 +98,7 @@ export function summaryView(id) {
   const work = s.exercises.flatMap((e) => working(e.sets));
   const prs = state.records.get(id) ?? [];
   const unit = (r) => `${Math.round(r.value).toLocaleString()} kg`;
-  const lines = prs.map((r) => `<div class="plan-row"><span>${esc(exercise(r.ex)?.name ?? r.ex)}</span><b class="num pr-val">${RECORD_LABEL[r.kind]} ${unit(r)}</b></div>`).join("");
+  const lines = prs.map((r) => `<div class="plan-row"><b class="pr-val">${esc(exercise(r.ex)?.name ?? r.ex)}</b><span class="num">${RECORD_LABEL[r.kind]} ${unit(r)}</span></div>`).join("");
   return {
     title: "Workout done",
     body: `
@@ -84,7 +111,8 @@ export function summaryView(id) {
         <div class="stat"><b class="num">${setCount(work)}</b><span>working sets</span></div>
         <div class="stat"><b class="num">${Math.round(volumeOf(work)).toLocaleString()}</b><span>kg volume</span></div>
       </div>
-      ${prs.length ? `<section class="card"><div class="eyebrow">${plural(prs.length, "personal record")}</div>${lines}</section>` : ""}
+      ${prs.length ? `<section class="card"><h3 class="pr-title">${plural(prs.length, "personal record")}</h3>${lines}</section>` : ""}
+      ${freshCard(s)}
       ${s.cardio ? `<section class="card"><div class="eyebrow">Cardio</div>${cardioLines(s, "plan-row")}</section>` : ""}
       <a class="btn block primary" href="#today">Done</a>
       <a class="btn block" style="margin-top:8px" href="#session-${encodeURIComponent(id)}">View workout</a>`,
@@ -128,7 +156,7 @@ const editBody = (s) => `
     add: (x, ex) => { x.exercises.push({ ex, sets: [blankSet(exercise(ex))] }); },
     replace: (x, i, ex) => {
       const e = x.exercises[i];
-      if (isSprint(exercise(e.ex)) !== isSprint(exercise(ex))) e.sets = e.sets.map(() => blankSet(exercise(ex)));
+      if (isSprint(exercise(e.ex)) !== isSprint(exercise(ex)) || isCarry(exercise(e.ex)) !== isCarry(exercise(ex))) e.sets = e.sets.map(() => blankSet(exercise(ex)));
       e.ex = ex;
     },
     question: "Remove this exercise and its sets from the workout?",
@@ -136,7 +164,8 @@ const editBody = (s) => `
       <div class="fields" style="margin-top:4px">
         <div><div class="field-label">Start</div><input class="search" type="datetime-local" value="${s.start.slice(0, 16)}" data-change="s-field" data-f="start"></div>
         <div><div class="field-label">Minutes</div><input class="search num" inputmode="numeric" value="${s.durationMin ?? ""}" data-change="s-field" data-f="durationMin"></div>
-        ${(s.cardio ?? []).map((c, i) => `<div><div class="field-label">${CARDIO[c.kind]}, minutes</div><input class="search num" inputmode="numeric" value="${c.min}" data-change="s-cardio" data-i="${i}"></div>`).join("")}
+        ${(s.cardio ?? []).map((c, i) => `<div><div class="field-label">${CARDIO[c.kind]}, minutes</div><input class="search num" inputmode="numeric" value="${c.min}" data-change="s-cardio" data-i="${i}"></div>
+          <div><div class="field-label">Peak bpm</div><input class="search num" inputmode="numeric" maxlength="3" placeholder="–" value="${c.bpm ?? ""}" data-change="s-bpm" data-i="${i}"></div>`).join("")}
       </div>`,
     rows: setRows,
   })}
@@ -147,13 +176,13 @@ function viewCard(e, prs) {
   let n = 0;
   const mine = prs.filter((r) => r.ex === e.ex);
   const isPr = (kind) => mine.some((r) => r.kind === kind);
-  const best = ex && !isSprint(ex) && working(e.sets).length ? sessionBest(working(e.sets), ex, bodyweight()) : null;
+  const best = ex && !byDistance(ex) && !bodyOnly(ex) && working(e.sets).length ? sessionBest(working(e.sets), ex, bodyweight()) : null;
   const rows = e.sets.map((x) => `
     <div class="set static ${x.warmup ? "warm" : ""} ${x.type ? "fin" : ""}"><div class="set-main">
       <span class="idx">${setLabel(x) ?? ++n}</span>
-      <span class="val num">${sprintSet(x) ? `${x.dist} m` : `${x.reps} × ${fmtKg(x.kg)} kg`}</span>
-      <span class="rir">${x.rir != null ? `RIR ${x.rir}` : ""}</span>
-      <span class="e1rm num">${ex && !isSprint(ex) && !x.warmup && !x.type ? `1RM ${Math.round(setE1rm(x, ex, bodyweight()))}` : ""}</span>
+      <span class="val num">${sprintSet(x) ? `${x.dist} m` : carrySet(x) ? `${x.dist} m × ${fmtKg(x.kg)} kg` : x.kg ? `${x.reps} × ${fmtLoad(x.kg, x.as ? null : ex)} kg` : `${x.reps} reps`}</span>
+      <span class="rir">${x.as ? esc(onOther(exercise(x.as)?.name ?? "")) : x.rir != null ? `RIR ${x.rir}` : ""}</span>
+      <span class="e1rm num">${ex && !byDistance(ex) && !bodyOnly(ex) && !x.warmup && !x.type ? `1RM ${Math.round(setE1rm(x, ex, bodyweight()))}` : ""}</span>
     </div></div>`).join("");
   const stat = (label, value, kind) => `<span class="${isPr(kind) ? "pr-val" : ""}">${label} <b class="num">${value}</b>${isPr(kind) ? " PR" : ""}</span>`;
   return `<section class="ex-card"><div class="ex-head">
@@ -170,8 +199,11 @@ function setRows(e, i) {
   return e.sets.map((x, s) => `
     <div class="edit-set">
       <button class="idx-btn ${x.warmup ? "warm" : ""} ${x.type ? "fin" : ""}" data-action="s-type" data-e="${i}" data-s="${s}" aria-label="Change set type">${setLabel(x) ?? ++n}</button>
-      ${isSprint(exercise(e.ex)) ? `${field(s, "dist", x.dist)}<span class="unit muted">m</span>`
-        : `${field(s, "reps", x.reps)}<span class="muted">×</span>${field(s, "kg", x.kg)}<span class="muted">kg · RIR</span>${field(s, "rir", x.rir)}`}
+      ${isCarry(exercise(e.ex)) ? `${field(s, "dist", x.dist)}<span class="muted">m</span>${field(s, "kg", x.kg)}<span class="unit two muted">kg</span>`
+        : isSprint(exercise(e.ex)) ? `${field(s, "dist", x.dist)}<span class="unit muted">m</span>`
+        : x.as ? `${field(s, "reps", x.reps)}<span class="muted">×</span>${field(s, "kg", x.kg)}<span class="unit two muted">kg · ${esc(onOther(exercise(x.as)?.name ?? ""))}</span>`
+        : bodyOnly(exercise(e.ex)) && !x.kg ? `${field(s, "reps", x.reps)}<span class="unit three muted">reps · RIR</span>${field(s, "rir", x.rir)}`
+        : `${field(s, "reps", x.reps)}<span class="muted">×</span>${field(s, "kg", exercise(e.ex)?.load === "add" ? fmtLoad(x.kg, exercise(e.ex)) : x.kg)}<span class="muted">kg · RIR</span>${field(s, "rir", x.rir)}`}
       <button class="icon-btn" data-action="s-del-set" data-e="${i}" data-s="${s}" aria-label="Remove set">✕</button>
     </div>`).join("");
 }
@@ -206,6 +238,11 @@ actions["s-cardio"] = ({ i }, el) => edit((s) => {
   s.cardio = s.cardio.filter((c) => c.min >= 1);
   if (!s.cardio.length) delete s.cardio;
 });
+actions["s-bpm"] = ({ i }, el) => edit((s) => {
+  const bpm = cleanBpm(el.value);
+  if (bpm) s.cardio[+i].bpm = bpm;
+  else delete s.cardio[+i].bpm;
+});
 actions["s-set"] = ({ e, s: i, f }, el) => edit((s) => {
   const set = s.exercises[+e].sets[+i];
   const v = parseFloat(el.value.replace(",", "."));
@@ -225,6 +262,10 @@ actions["s-type"] = async ({ e, s: i }) => {
   return edit((s) => {
     const target = s.exercises[+e].sets[+i];
     delete target.warmup;
+    if (target.as) {
+      delete target.as;
+      target.kg = s.exercises[+e].sets.find((x) => x !== target && isWorking(x))?.kg ?? 0;
+    }
     delete target.type;
     if (pick === "warmup") target.warmup = true;
     else if (pick !== "work") target.type = pick;

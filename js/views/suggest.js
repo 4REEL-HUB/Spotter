@@ -4,14 +4,15 @@
 //
 // The stack starts with the muscles that had the fewest sets in the last 7 days and today's plan
 // together, those trained longest ago first. A muscle trained today or yesterday comes after the rested
-// ones. Each round of cards has one exercise per muscle, the one used most.
+// ones. Each round of cards has one exercise per muscle, the one used most. The button in the corner of a card
+// changes it for the next exercise of the same muscle, round and round.
 
 import { state, exercise, saveActive } from "../state.js";
 import { favorites, avoided, byUse, plainBodyweight } from "../program.js";
 import { muscleStats, muscleShares } from "../history.js";
 import { MUSCLES, MINOR_MUSCLES, isSprint } from "../library.js";
-import { addExercise, planFor } from "../workout.js";
-import { actions, ago, cap, esc, fmtKg, icon, toast } from "../ui.js";
+import { addExercise, removeExercise, planFor } from "../workout.js";
+import { actions, ago, cap, esc, fmtKg, fmtLoad, icon, toast } from "../ui.js";
 import { onPull, FLICK } from "../pull.js";
 import { muscleTags } from "./library-view.js";
 import { starMark } from "./star.js";
@@ -22,21 +23,21 @@ const inWorkout = () => state.active.exercises.map((x) => x.ex);
 /** The favorites that can be added: known exercises that the user does not avoid. */
 const usable = () => favorites().filter((id) => exercise(id) && exercise(id).muscle !== "other" && !avoided(id));
 
-/** The favorites as buttons, until all of them are in the workout. */
+/** The favorites as buttons. Each adds its exercise, and takes it out again while none of its sets is logged. */
 export function favoritesHtml() {
   const list = usable();
-  if (list.every((id) => inWorkout().includes(id))) return "";
+  if (!list.length) return "";
   return `
     <div class="eyebrow section-title" data-key="favorites-title">Favorites</div>
-    <div class="favorites" data-key="favorites" data-stay>${list.map((id) => {
+    <div class="favorites" data-key="favorites">${list.map((id) => {
       const added = inWorkout().includes(id);
       const [first] = planFor(id, 3).sets;
-      return `<button class="btn" data-action="add-favorite" data-id="${id}" ${added ? "disabled" : ""}><span>${starMark(id)} ${esc(exercise(id).name)}</span>
-        <span class="small muted num">${added ? "Added" : first.dist ? `${first.dist} m` : first.kg == null ? "New" : `${first.reps} × ${fmtKg(first.kg)} kg`}</span></button>`;
+      return `<button class="btn ${added ? "added" : ""}" data-action="add-favorite" data-id="${id}" aria-pressed="${added}"><span>${starMark(id)} ${esc(exercise(id).name)}</span>
+        <span class="small muted num">${added ? "Added" : first.kg == null ? "New" : isSprint(exercise(id)) ? `${first.dist} m` : first.dist ? `${first.dist} m × ${fmtKg(first.kg)} kg` : first.kg ? `${first.reps} × ${fmtLoad(first.kg, exercise(id))} kg` : `${first.reps} reps`}</span></button>`;
     }).join("")}</div>`;
 }
 
-/** The suggestions, first one first, as {id, why}. With `below`, only for muscles under that many sets. */
+/** The suggestions, first one first, as {id, why, others}, where `others` tells whether its muscle has more to change to. With `below`, only for muscles under that many sets. */
 export function suggestions({ below = Infinity, bodyweightOnly = false } = {}) {
   const stats = muscleStats(state.sessions, state.library, new Date());
   const planned = new Map();
@@ -53,16 +54,19 @@ export function suggestions({ below = Infinity, bodyweightOnly = false } = {}) {
   const lists = muscles.map((x) => [x, [...state.library.exercises.values()]
     .filter((e) => e.muscle === x.m && !isSprint(e) && !avoided(e.id) && !out.includes(e.id) && (!bodyweightOnly || plainBodyweight(e.id)))
     .map((e) => e.id).sort(order)]);
+  // An exercise that was changed for another goes to the end of its muscle.
+  for (const [, ids] of lists) for (const id of state.active.swapped ?? []) if (ids.includes(id)) ids.push(...ids.splice(ids.indexOf(id), 1));
   const why = ({ m, sets7, last }) => `${cap(m)}: ${sets7 ? `${fmtKg(sets7)} ${sets7 === 1 ? "set" : "sets"} in 7 days` : last ? `last trained ${ago(last)}` : "not trained yet"}`;
-  return Array.from({ length: ROUNDS }, (_, r) => lists.filter(([, ids]) => ids[r]).map(([x, ids]) => ({ id: ids[r], why: why(x) }))).flat()
+  return Array.from({ length: ROUNDS }, (_, r) => lists.filter(([, ids]) => ids[r]).map(([x, ids]) => ({ id: ids[r], why: why(x), others: ids.slice(r + 1).some((id) => !skipped.includes(id)) }))).flat()
     .filter(({ id }) => !skipped.includes(id));
 }
 
-const cardHtml = ({ id, why }, top) => {
+const cardHtml = ({ id, why, others }, top) => {
   const e = exercise(id), last = state.index.get(id)?.at(-1)?.date;
   return `
   <article class="deck-card ${top ? "top" : ""}" data-key="deck-${id}" data-id="${id}" ${top ? "" : `aria-hidden="true" inert`}>
     <div>
+      ${others ? `<button class="icon-btn deck-other" data-action="suggest-other" data-id="${id}" aria-label="Another exercise for ${esc(e.muscle)}">${icon.other}</button>` : ""}
       <div class="small muted">${esc(why)}</div>
       <h2>${starMark(id)} ${esc(e.name)}</h2>
       <div class="small muted">${esc(cap(e.equipment))} · ${last ? ago(last) : "new to you"}</div>
@@ -107,7 +111,16 @@ async function add(id) {
   await addExercise(id);
   toast(`Added ${exercise(id).name}`);
 }
-actions["add-favorite"] = ({ id }) => add(id);
+actions["add-favorite"] = async ({ id }) => {
+  const e = inWorkout().indexOf(id);
+  if (e < 0) return add(id);
+  if (state.active.exercises[e].sets.some((s) => s.done)) {
+    toast(`${exercise(id).name} has logged sets`);
+    return "keep";
+  }
+  await removeExercise(e);
+  toast(`Removed ${exercise(id).name}`);
+};
 actions["suggest-add"] = ({ id }, el) => {
   toss(el.closest(".deck-card"), 1);
   return add(id);
@@ -117,8 +130,17 @@ actions["suggest-skip"] = ({ id }, el) => {
   (state.active.skipped ??= []).push(id);
   return saveActive();
 };
+/** Change the top card for the next exercise of the same muscle. */
+actions["suggest-other"] = async ({ id }) => {
+  state.active.swapped = [...(state.active.swapped ?? []).filter((x) => x !== id), id];
+  await saveActive();
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    requestAnimationFrame(() => document.querySelector("#app .deck-card.top > div")?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: "ease-out" }));
+  }
+};
 actions["suggest-again"] = () => {
   state.active.skipped = [];
+  state.active.swapped = [];
   return saveActive();
 };
 

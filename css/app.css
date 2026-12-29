@@ -217,9 +217,20 @@ a.stat { color: inherit; text-decoration: none; }
 .ex-head .name svg { width: 18px; height: 18px; color: var(--accent-text); flex: none; }
 .ex-head .last { font-size: 13px; color: var(--muted); margin-top: 2px; }
 .ex-head .reason { font-size: 13px; margin-top: 4px; }
+/* A slide switch with a label on both sides; the thumb lies behind the chosen one. */
+.goal { position: relative; display: inline-grid; grid-template-columns: 1fr 1fr; margin: 10px 0 2px; padding: 3px; border-radius: 10px; background: var(--surface-2); font-size: 13px; font-weight: 650; color: var(--muted); }
+.goal span { position: relative; padding: 6px 12px; text-align: center; transition: color 0.18s; }
+.goal::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 3px); border-radius: 8px; background: var(--surface); box-shadow: 0 1px 3px rgb(0 0 0 / 0.14); transition: transform 0.18s ease-out, background-color 0.18s; }
+.goal.attack::before { transform: translateX(100%); background: var(--accent); }
+.goal:not(.attack) span:first-child { color: var(--text); }
+.goal.attack span:last-child { color: var(--accent-ink); }
+@media (prefers-reduced-motion: reduce) { .goal::before, .goal span { transition: none; } }
+.fresh p { margin: 6px 0 4px; }
+.fresh .btn { margin-top: 10px; }
+.fresh .tv-row b, .fresh .tv-row .small { display: block; }
 /* Going up is green. Going down is part of training, so it is plain text and never a warning. */
-.reason.mode-up, .reason.mode-reps { color: var(--up); }
-.reason.mode-down, .reason.mode-return, .badge.mode-down, .badge.mode-return { color: var(--text); }
+.reason.mode-up, .reason.mode-reps, .reason .mode-up, .reason .mode-reps { color: var(--up); }
+.reason.mode-down, .reason.mode-return, .reason .mode-return, .badge.mode-down, .badge.mode-return { color: var(--text); }
 .set {
   position: relative; overflow: hidden; display: grid; grid-template-columns: 48px minmax(0, 0.8fr) 14px minmax(0, 1fr) 62px 52px;
   align-items: center; min-height: 54px; border-top: 1px solid var(--line); background: var(--surface);
@@ -247,7 +258,13 @@ a.btn { text-decoration: none; }
 .set.done .cell { background: transparent; }
 .set .times { text-align: center; color: var(--muted); font-size: 14px; }
 .set .unit { grid-column: span 3; padding-left: 8px; color: var(--muted); }
+.set .unit.one { grid-column: auto; }
+.set .unit.two { grid-column: span 2; }
 .edit-set .unit { grid-column: span 4; }
+.edit-set .unit.two { grid-column: span 2; }
+.edit-set .unit.three { grid-column: span 3; }
+/* The exercise that a warm-up is done on, in the place of the reps in reserve. */
+.on-other { justify-self: center; max-width: 58px; font-size: 11px; font-weight: 650; line-height: 1.2; text-align: center; color: var(--return); }
 .rir-btn { justify-self: center; font-size: 13px; font-weight: 700; color: var(--accent-text); padding: 8px 4px; }
 .swipe-del {
   position: absolute; top: 0; bottom: 0; right: 0; width: 96px; transform: translateX(100%); transition: transform 0.2s;
@@ -322,6 +339,15 @@ button.link.danger { color: var(--danger); }
 @keyframes boom-y { to { background-position-y: -1125px; } }
 @media (prefers-reduced-motion: reduce) { .boom { background: none; } }
 
+/* The circle of bricks and the text of a set that is back on top (js/back-on-top.js), placed on the middle of
+   its check mark. It lies over the row, and under the header and the rest timer. */
+.back-on-top { position: absolute; left: 0; top: 0; z-index: 4; width: 0; height: 0; pointer-events: none; }
+.back-on-top canvas { position: absolute; left: -48px; top: -48px; width: 96px; height: 96px; }
+.back-on-top b {
+  position: absolute; right: 21px; top: -18px; width: 66px; height: 36px; display: grid; place-items: center; opacity: 0;
+  font-size: 13px; font-weight: 750; line-height: 1.2; text-align: center; color: var(--up);
+}
+
 /* Rest timer */
 .timer {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 12;
@@ -377,13 +403,16 @@ body:has(.sheet-bg, .dropdown-bg) { overflow: hidden; }
 .deck::before, .deck::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: -6px; height: 30px; border-radius: var(--radius); background: color-mix(in srgb, var(--surface) 70%, var(--line)); }
 .deck::before { left: 20px; right: 20px; bottom: -12px; background: color-mix(in srgb, var(--surface) 45%, var(--line)); }
 .deck > * { grid-area: 1 / 1; margin: 0; z-index: 1; }
-.favorites .btn:disabled { opacity: 0.5; }
+.favorites .btn.added { opacity: 0.5; }
 .deck-card {
   position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; min-height: 198px; padding: 16px;
   border-radius: var(--radius); background: var(--surface); touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: grab;
 }
 .deck-card.top { box-shadow: 0 1px 8px rgb(0 0 0 / 0.08); }
 .deck-card h2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; font-size: 18px; line-height: 24px; margin: 4px 0 6px; letter-spacing: -0.01em; }
+.deck-other { position: absolute; top: 8px; right: 8px; width: 44px; height: 44px; }
+.deck-other svg { width: 20px; height: 20px; }
+.deck-other ~ div, .deck-other ~ h2 { padding-right: 36px; }
 .deck-card.done { display: grid; place-items: center; cursor: default; }
 .deck-reset { display: grid; place-items: center; width: 44px; height: 32px; margin: -8px -8px -8px 0; color: var(--accent-text); }
 .deck-reset svg { width: 20px; height: 20px; }
@@ -394,6 +423,16 @@ body:has(.sheet-bg, .dropdown-bg) { overflow: hidden; }
 .cardio-clock { flex: 1; min-width: 0; padding: 0 6px; margin-left: -6px; border: 0; border-radius: 10px; background: none; font-size: 32px; font-weight: 700; letter-spacing: -0.02em; }
 .cardio-clock:focus { outline: 2px solid var(--accent); }
 .cardio-row { gap: 8px; padding: 4px 16px 16px; }
+.cardio-row + .cardio-row { padding-top: 0; }
+/* The peak heart rate is optional, so it stays gray until it is touched or filled in. */
+.bpm { display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px; border-radius: 10px; color: var(--muted); background: var(--surface-2); }
+.bpm svg { width: 18px; height: 18px; flex: none; opacity: 0.6; }
+.bpm input { width: 72px; min-width: 0; padding: 0; border: 0; background: none; color: var(--text); font-size: 16px; font-weight: 700; }
+.bpm input:focus { outline: none; }
+.bpm input::placeholder { color: var(--muted); font-weight: 400; font-size: 14px; opacity: 0.8; }
+.bpm:focus-within { outline: 2px solid var(--accent); }
+.bpm:focus-within svg, .bpm:has(input:not(:placeholder-shown)) svg { opacity: 1; color: var(--danger); fill: currentColor; }
+.peak svg { width: 13px; height: 13px; margin-right: 3px; vertical-align: -2px; color: var(--danger); fill: currentColor; }
 
 /* The workout calendar (js/views/calendar.js) */
 .sheet.calendar {
@@ -536,6 +575,7 @@ details.more > summary { padding: 4px; font-weight: 650; font-size: 14px; color:
   font-size: 12px; font-weight: 700; color: var(--accent-text); white-space: nowrap;
   background: color-mix(in srgb, var(--accent) 15%, transparent); padding: 3px 8px; border-radius: 999px;
 }
+.pr-title { margin: 0 0 8px; font-size: 19px; font-weight: 750; letter-spacing: -0.01em; color: var(--accent-text); }
 .pr-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .pr-strip { margin: -4px 0 12px; font-size: 14px; font-weight: 700; color: var(--accent-text); }
 .fields { display: grid; grid-template-columns: minmax(0, 1fr) 84px; gap: 10px; }

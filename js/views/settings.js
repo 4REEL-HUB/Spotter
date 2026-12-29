@@ -62,9 +62,9 @@ export function settingsView() {
         `<a class="chip" href="#exercise-${id}">★ ${esc(exercise(id).name)}</a>`).join("") || `<span class="small muted">No favorites</span>`}</div>
     </section>
     <section class="card">
-      <div class="eyebrow">Weight and reps</div>
-      <div class="chips" style="flex-wrap:wrap;margin-top:8px">${[["on", "Suggest progress"], ["off", "Repeat last time"]].map(([v, label]) =>
-        `<button class="chip ${s.suggest === (v === "on") ? "on" : ""}" data-action="suggest" data-v="${v}">${label}</button>`).join("")}</div>
+      <div class="eyebrow">Maintenance or attack</div>
+      <div class="chips" style="flex-wrap:wrap;margin-top:8px">${[["on", "Spotter advises"], ["off", "Always maintenance"]].map(([v, label]) =>
+        `<button class="chip ${s.advise === (v === "on") ? "on" : ""}" data-action="advise" data-v="${v}">${label}</button>`).join("")}</div>
     </section>
     <section class="card">
       <div class="eyebrow">Training per category</div>
@@ -104,7 +104,7 @@ function alertCard() {
   const modes = { off: "Off", push: "Notification" };
   const help = {
     off: "The sound plays only while Spotter is open.",
-    push: pushSupported() ? "A notification tells you when the rest is over." : "Notifications need Spotter on the home screen.",
+    push: pushSupported() ? "A notification tells you when the rest is over, and when a workout has been idle for 20 minutes, and again after an hour." : "Notifications need Spotter on the home screen.",
   };
   return `
     <div class="small muted" style="margin:14px 0 6px">When Spotter is in the background (this device)</div>
@@ -265,8 +265,8 @@ actions.export = async () => {
   }
 };
 
-actions.suggest = ({ v }) => {
-  state.settings.suggest = v === "on";
+actions.advise = ({ v }) => {
+  state.settings.advise = v === "on";
   return saveSettings();
 };
 

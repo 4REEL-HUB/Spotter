@@ -35,7 +35,7 @@ export const CATEGORY_DEFAULTS = {
  *  ACCENTS in views/settings.js and `sound` a key of SOUNDS in sounds.js or "off". With `suggest`
  *  false every set starts with last time's weight and reps (see planExercise). */
 export const DEFAULT_SETTINGS = {
-  suggest: true, restSquatHinge: 150, restSuperset: 45, restWarmup: 60, theme: "dark", accent: "orange", sound: DEFAULT_SOUND, bodyweight: 80,
+  advise: true, restSquatHinge: 150, restSuperset: 45, restWarmup: 60, theme: "dark", accent: "orange", sound: DEFAULT_SOUND, bodyweight: 80,
   categories: { heavy: {}, compound: {}, isolation: {} },
 };
 
@@ -115,12 +115,15 @@ export function addCustomExercises(list = []) {
   for (const e of list) state.library.exercises.set(e.id, e);
 }
 
+/** The date of the workout from which an exercise started fresh, or null. */
+export const freshSince = (id) => (state.program?.fresh?.[id] ? new Date(state.program.fresh[id]) : null);
+
 /** Rebuild the lookups derived from the sessions. */
 export function reindex() {
   state.index = indexByExercise(state.sessions);
   state.slotLast = lastBySlot(state.sessions);
   state.usage = usageCounts(state.sessions, new Date());
-  state.records = sessionRecords(state.sessions, exercise, bodyweight());
+  state.records = sessionRecords(state.sessions, exercise, bodyweight(), freshSince);
 }
 
 export async function saveProgram() {

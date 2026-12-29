@@ -178,6 +178,25 @@ OWN = {
         "Push your hips straight back, as if to close a door behind you, and let your hands slide down along your legs. Keep your back flat and your neck in line with it.",
         "Stop when you feel a stretch in your hamstrings, or before your back starts to round. For most people the hands are then around the knees or shins.",
         "Squeeze your glutes and bring your hips forward until you stand tall again. Do not lean back at the top."
+    ],
+    "bench-hop-over": [
+        "Stand beside a flat, stable bench. Hold its sides with both hands, lean forward over it and brace your abs.",
+        "Bend your knees and jump over the bench with both feet together, with your knees pulled up and your weight partly on your hands.",
+        "Land softly on the balls of your feet on the other side, with your knees bent. That is one rep.",
+        "Jump back right away and keep a steady rhythm. Keep your back flat and your shoulders above your hands.",
+        "To make it easier, step over with one foot at a time."
+    ],
+    "farmers-walk": [
+        "Put a dumbbell or kettlebell on each side of you. Bend your knees and hips to grab them, and stand up with your back flat, as you would lift a heavy box.",
+        "Stand tall with your shoulders back and your abs braced. Let the weights hang at your sides without leaning on your legs.",
+        "Walk with short, steady steps and squeeze the handles hard. Keep looking ahead and do not lean to a side.",
+        "Put the weights down before your grip or your posture gives way, again with a flat back."
+    ],
+    "wrist-curl-dumbbell": [
+        "Sit on a bench and rest your forearms on your thighs or on the bench, with your palms up and your wrists just over the edge. Hold a dumbbell in each hand.",
+        "Let your wrists bend down slowly, and let the dumbbells roll toward your fingers.",
+        "Close your fingers and curl your wrists up as far as you can. Only your hands move, your forearms stay down.",
+        "Squeeze for a second at the top, and lower slowly."
     ]
 }
 

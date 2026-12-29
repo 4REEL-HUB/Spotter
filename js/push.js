@@ -1,11 +1,10 @@
-// Rest alerts while Spotter is in the background or the phone is locked. This device's choice
-// (`alert`, not synced) is "off" or "push".
+// Alerts of a workout while Spotter is in the background or the phone is locked: the end of a rest, and a
+// reminder when the workout is idle. This device's choice (`alert`, not synced) is "off" or "push".
 //
-// With "push", the app asks the push server (push/worker.js) for a push at the end of the rest
-// when it goes to the background during a rest, and cancels that request when it comes back. The
-// service worker shows the push as a notification. The iPhone plays its own notification sound
-// with it, over music and not in silent mode; a web app cannot choose that sound. The app
-// encrypts the notification text for this device (RFC 8291), so the push server and the push
+// With "push", the app asks the push server (push/worker.js) for a push when it goes to the background, and
+// cancels that request when it comes back. The service worker shows the push as a notification. The iPhone
+// plays its own notification sound with it, over music and not in silent mode; a web app cannot choose that
+// sound. The app encrypts the notification text for this device (RFC 8291), so the push server and the push
 // service see only when an alert is due.
 
 import { kv } from "./db.js";
@@ -20,6 +19,7 @@ export const alertMode = () => device.alert;
 export async function loadDevice() {
   device = { ...device, ...(await kv.get("device")) };
   if (device.alert !== "push") device.alert = "off";
+  if (document.visibilityState === "visible") shown();
 }
 
 /** Whether this browser can receive push: on an iPhone only in the app on the home screen. */
@@ -42,23 +42,59 @@ export async function setAlertMode(mode) {
   await kv.set("device", device);
 }
 
-/** A rest started or its end changed: prepare the push alert for the new end. */
-export function restChanged() {
-  const rest = state.active?.rest;
-  if (rest && device.alert === "push" && device.push) prepare(rest).catch(() => {});
+// --- The alerts of a workout ---------------------------------------------------------------------
+
+/** Minutes without a touch after which a workout in progress reminds of itself: after 20, and again 40 later. */
+export const IDLE_MINUTES = [20, 60];
+
+/**
+ * The alerts still to come for a workout in progress, soonest first, as {at, tag, title, body}: the end of its
+ * rest, and the reminders that it is idle, counted from the last touch (`touched`). While cardio runs there
+ * are no reminders.
+ */
+export function alertsOf(active, touched, now = Date.now()) {
+  if (!active) return [];
+  const list = [];
+  if (active.rest) {
+    const next = active.focus && active.exercises[active.focus.e];
+    const set = next?.sets[active.focus.s];
+    list.push({ at: active.rest.endsAt, tag: "rest", title: "Rest is over",
+      body: next ? `Next: ${exercise(set?.as ?? next.ex).name}${set?.kg != null ? `, ${set.dist ? `${set.dist} m` : `${set.reps} × ${fmtKg(set.kg)} kg`}` : ""}` : "" });
+  }
+  if (!active.cardio?.some((c) => c.end == null)) {
+    for (const min of IDLE_MINUTES) {
+      list.push({ at: touched + min * 60000, tag: "idle", title: "Still working out?", body: `No activity for ${min === 60 ? "an hour" : `${min} minutes`}. Carry on, or finish your workout.` });
+    }
+  }
+  return list.filter((x) => x.at - now >= 3000).sort((a, b) => a.at - b.at);
 }
 
-// --- Push: an alert is requested when the app is hidden and cancelled when it is shown ---------
+let touched = Date.now();
+const pending = () => alertsOf(state.active, touched);
+const pushing = () => device.alert === "push" && device.push && PUSH_SERVER;
 
-let prepared = null; // {at, body}: the encrypted alert for the rest ending at `at`
-let requested = false;
+// --- Push: the alerts are requested when the app is hidden and cancelled when it is shown --------
+//
+// The push server keeps one alert per device. So each alert carries the one after it, encrypted already,
+// and the service worker requests that one when it shows the first (see sw.js).
 
-function prepare(rest) {
-  const next = state.active.focus && state.active.exercises[state.active.focus.e];
-  const set = next?.sets[state.active.focus.s];
-  const message = { title: "Rest is over", body: next ? `Next: ${exercise(next.ex).name}${set?.kg != null ? `, ${set.reps} × ${fmtKg(set.kg)} kg` : ""}` : "" };
-  return encryptPush(new TextEncoder().encode(JSON.stringify(message)), device.push.keys)
-    .then((body) => { prepared = { at: rest.endsAt, body: toBase64(body) }; });
+let prepared = null; // {key, at, body}: the first alert, encrypted, with the others inside
+const keyOf = (list) => list.map((x) => `${x.at} ${x.body}`).join();
+
+async function prepare(list) {
+  let next = null;
+  for (const { at, tag, title, body } of list.toReversed()) {
+    const message = { title, body, tag, ...(next ? { next, server: PUSH_SERVER } : {}) };
+    next = { at, body: toBase64(await encryptPush(new TextEncoder().encode(JSON.stringify(message)), device.push.keys)) };
+  }
+  prepared = next && { key: keyOf(list), ...next };
+}
+
+/** Get the alerts ready shortly after a change, since there is little time once the app is hidden. */
+let soon;
+export function restChanged() {
+  clearTimeout(soon);
+  soon = setTimeout(() => { if (pushing() && state.active) prepare(pending()).catch(() => {}); }, 300);
 }
 
 const send = (path, data) => navigator.sendBeacon(`${PUSH_SERVER}/${path}`, new Blob([JSON.stringify(data)], { type: "text/plain" }));
@@ -67,20 +103,40 @@ const send = (path, data) => navigator.sendBeacon(`${PUSH_SERVER}/${path}`, new 
 const clearAlerts = () => navigator.serviceWorker?.ready.then((r) => r.getNotifications())
   .then((shown) => shown.forEach((n) => n.close())).catch(() => {});
 
-clearAlerts();
+/** The app is on the screen: what was requested is not needed any more, and the workout is not idle. */
+function shown() {
+  clearAlerts();
+  if (pushing()) send("cancel", { endpoint: device.push.endpoint });
+  touch();
+}
+
+function touch() {
+  touched = Date.now();
+  if (reminded) clearAlerts();
+  reminded = 0;
+  if (state.active) restChanged();
+}
+
 document.addEventListener("visibilitychange", async () => {
-  if (document.visibilityState === "visible") clearAlerts();
-  if (device.alert !== "push" || !device.push || !PUSH_SERVER) return;
-  if (document.visibilityState === "visible") {
-    if (requested) send("cancel", { endpoint: device.push.endpoint });
-    requested = false;
-    return;
-  }
-  const rest = state.active?.rest;
-  if (!rest || rest.endsAt - Date.now() < 3000) return;
-  if (prepared?.at !== rest.endsAt) await prepare(rest).catch(() => {});
-  if (prepared?.at === rest.endsAt) requested = send("schedule", { endpoint: device.push.endpoint, at: rest.endsAt, body: prepared.body });
+  if (document.visibilityState === "visible") return shown();
+  if (!pushing()) return;
+  const list = pending();
+  if (!list.length) return;
+  if (prepared?.key !== keyOf(list)) await prepare(list).catch(() => {});
+  if (prepared?.key === keyOf(list) && document.visibilityState === "hidden") send("schedule", { endpoint: device.push.endpoint, at: prepared.at, body: prepared.body });
 });
+for (const type of ["pointerdown", "input"]) document.addEventListener(type, touch, { passive: true, capture: true });
+
+// A phone that lies there with the workout on its screen gets the reminders from the app itself.
+let reminded = 0;
+setInterval(async () => {
+  if (document.visibilityState !== "visible" || !pushing()) return;
+  const due = alertsOf(state.active, touched, 0).filter((x) => x.tag === "idle" && x.at <= Date.now());
+  if (due.length <= reminded) return;
+  reminded = due.length;
+  const { title, body, tag } = due.at(-1);
+  (await navigator.serviceWorker.ready).showNotification(title, { body, tag, renotify: true, icon: "icons/icon-192.png" }).catch(() => {});
+}, 10000);
 
 // --- Message encryption for web push (RFC 8291, aes128gcm content coding of RFC 8188) ----------
 

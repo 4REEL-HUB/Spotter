@@ -68,8 +68,11 @@ export function snapToGrid(fromKg, targetLoad, ex, bodyweight, { round = Math.ro
  * the lead set fell short of the rep range at the target RIR. Later sets keep last time's drop
  * in reps from fatigue. An exercise without a load step progresses by one more rep per set,
  * beyond the range.
+ *
+ * With `attack` the plan is always a step up from last time at the same effort, however small, and never
+ * lighter: one more rep, or the next weight with the reps that make it the smaller step.
  */
-export function planExercise({ ex, target, history, nSets, today, bodyweight: bw, suggest = true }) {
+export function planExercise({ ex, target, history, nSets, today, bodyweight: bw, suggest = true, attack = false }) {
   const [lo, hi] = target.reps;
   const [rirLo, rirHi] = target.rir;
   const mid = Math.floor((lo + hi) / 2);
@@ -112,19 +115,26 @@ export function planExercise({ ex, target, history, nSets, today, bodyweight: bw
     // Without a load step: one more rep per set, except after a set that went past the target RIR.
     const reps = Array.from({ length: nSets }, (_, i) => {
       const s = top[Math.min(i, top.length - 1)];
-      return s.reps + (s.rir != null && s.rir < rirLo ? 0 : 1);
+      return s.reps + (!attack && s.rir != null && s.rir < rirLo ? 0 : 1);
     });
-    return { mode: "reps", sets: sets(topKg, reps), rir: rirLo, reason: "Same load: one more rep per set" };
+    return { mode: "reps", sets: sets(topKg, reps), rir: rirLo, reason: attack ? "One more rep per set" : "Same load: one more rep per set" };
   }
 
   const done = e1rm(topLoad, lead.reps, lead.rir ?? ASSUMED_RIR);
   const short = done < e1rm(topLoad, lo, rirLo) - 1e-9;
+  // The reps in reserve that the plan asks for: attacking, no more than last time had.
+  const rir = attack ? Math.min(rirLo, lead.rir ?? ASSUMED_RIR) : rirLo;
   const options = [];
-  for (const k of short ? [-1, 0, 1] : [0, 1]) {
+  for (const k of short && !attack ? [-1, 0, 1] : [0, 1]) {
     const kg = Math.max(0, round2(topKg + heavier(ex) * k * ex.increment));
-    for (let r = lo; r <= hi; r++) options.push({ kg, reps: r, demand: e1rm(effectiveLoad(kg, ex, bw), r, rirLo) });
+    if (kg === topKg && k) continue;
+    // Attacking, one more rep at the same weight is an option also outside the range.
+    const from = attack && !k ? Math.min(lo, lead.reps + 1) : lo;
+    const to = attack && !k ? Math.max(hi, lead.reps + 1) : hi;
+    for (let r = from; r <= to; r++) options.push({ kg, reps: r, demand: e1rm(effectiveLoad(kg, ex, bw), r, rir) });
   }
   const harder = options.filter((o) => o.demand > done + 1e-9);
+  // Attacking always has one more rep as an option, so there is always a harder one.
   const next = harder.length ? harder.reduce((a, b) => (b.demand < a.demand ? b : a))
     : options.reduce((a, b) => (b.demand > a.demand ? b : a));
   const reps = Array.from({ length: nSets }, (_, i) => Math.max(1, next.reps - Math.max(0, lead.reps - top[Math.min(i, top.length - 1)].reps)));
@@ -132,7 +142,61 @@ export function planExercise({ ex, target, history, nSets, today, bodyweight: bw
   const reason = mode === "up" ? `${heavier(ex) > 0 ? "+" : "−"}${ex.increment} kg, ${next.reps} reps: the smallest step up from last time`
     : mode === "reps" ? `Same weight, ${next.reps} reps: the smallest step up from last time`
     : `Suggestion: ${next.kg} kg for ${next.reps} reps, to build up from there`;
-  return { mode, sets: sets(next.kg, reps), rir: rirLo, reason };
+  if (attack) return { mode, sets: sets(next.kg, reps), rir, reason: mode === "up" ? `${heavier(ex) > 0 ? "+" : "−"}${ex.increment} kg for ${next.reps} reps` : "One more rep" };
+  return { mode, sets: sets(next.kg, reps), rir, reason };
+}
+
+/** The share of the reps to start with after time away, for exercises that go by reps. */
+const START_REPS = 0.8;
+
+/**
+ * Plan an exercise's way back after time away. On the first day back (`away`, in days) it starts easier: with
+ * reps left in reserve, from the strength that is left after the time away. After that it closes a third of
+ * the distance to the `old` level each time, 5% at most, since strength that was there before returns faster
+ * than it was built. Levels are estimated one-rep maxes from the reps done, or without weights reps.
+ */
+export function planComeback({ ex, target, history, nSets, bodyweight: bw, away = 0, old }) {
+  const last = history.at(-1);
+  const logged = last.sets.some((s) => !s.type) ? last.sets.filter((s) => !s.type) : last.sets;
+  const loads = logged.map((s) => effectiveLoad(s.kg, ex, bw));
+  const topLoad = Math.max(...loads);
+  const top = logged.filter((_, i) => loads[i] >= topLoad - 1e-9);
+  const lead = top[0], topKg = lead.kg;
+  const [lo, hi] = target.reps, [rirLo, rirHi] = target.rir;
+  const each = (kg, repsOf) => Array.from({ length: nSets }, (_, i) => ({ kg, reps: Math.max(1, repsOf(top[Math.min(i, top.length - 1)].reps)) }));
+
+  if (!(ex.increment > 0) || topLoad <= 0) {
+    if (away) {
+      const sets = each(topKg, (reps) => Math.round(reps * START_REPS));
+      return { mode: "return", sets, rir: Math.max(rirHi, 1), reason: `An easy start: ${sets[0].reps} reps` };
+    }
+    const left = (topLoad > 0 ? repsFor(old, topLoad, 0) : old) - lead.reps;
+    const more = clamp(Math.round(left / 3), 1, 5);
+    return { mode: "reps", sets: each(topKg, (reps) => reps + more), rir: rirLo, reason: `${more === 1 ? "One more rep" : `${more} more reps`} per set` };
+  }
+
+  if (away) {
+    const decay = Math.min(MAX_DECAY, (DECAY_PER_WEEK * Math.max(0, away - RETURN_AFTER_DAYS)) / 7);
+    const now = Math.max(...logged.map((s, i) => e1rm(loads[i], s.reps, s.rir ?? ASSUMED_RIR))) * (1 - decay);
+    const reserve = Math.max(rirHi, 1);
+    const kg = snapToGrid(topKg, Math.min(topLoad, loadFor(now, Math.floor((lo + hi) / 2), reserve)), ex, bw, { round: Math.floor });
+    const fits = clamp(Math.floor(repsFor(now, effectiveLoad(kg, ex, bw), reserve)), 1, hi);
+    const reps = kg === topKg ? Math.min(fits, Math.max(1, lead.reps - 1)) : fits;
+    return { mode: "return", sets: each(kg, () => reps), rir: reserve, reason: `An easy start: ${kg} kg for ${reps} reps` };
+  }
+
+  const done = e1rm(topLoad, lead.reps, 0);
+  const aim = done + Math.min((old - done) / 3, done * 0.05);
+  const options = [];
+  for (let k = 0; k <= 8; k++) {
+    const kg = Math.max(0, round2(topKg + heavier(ex) * k * ex.increment));
+    for (let r = k ? lo : lead.reps + 1; r <= Math.max(hi, k ? 0 : lead.reps + 1); r++) options.push({ kg, reps: r, demand: e1rm(effectiveLoad(kg, ex, bw), r, 0) });
+  }
+  const harder = options.filter((o) => o.demand > done + 1e-9).sort((a, b) => a.demand - b.demand);
+  const next = harder.findLast((o) => o.demand <= aim) ?? harder[0];
+  const step = Math.abs(round2(next.kg - topKg));
+  return { mode: step ? "up" : "reps", rir: Math.min(rirLo, lead.rir ?? ASSUMED_RIR), sets: each(next.kg, (reps) => next.reps - Math.max(0, lead.reps - reps)),
+    reason: step ? `${heavier(ex) > 0 ? "+" : "−"}${step} kg for ${next.reps} reps` : next.reps - lead.reps === 1 ? "One more rep" : `${next.reps - lead.reps} more reps` };
 }
 
 /**
@@ -246,6 +310,17 @@ export function warmupSets(workKg, ex) {
     loads = [...new Set(targets.map((t) => round2(Math.floor(t / ex.increment) * ex.increment)))].filter((kg) => kg >= ex.increment && kg < workKg);
   }
   return loads.map((kg, i) => ({ kg, reps: ex.equipment === "barbell" && i === 0 ? 10 : warmupReps(kg / workKg) }));
+}
+
+/**
+ * Warm-up sets on the lat pulldown for a pull-up, which cannot be made lighter itself: half of the pulldown's
+ * estimated one-rep max (`best`) and then about two thirds, with fewer reps. Without a log of the pulldown
+ * they go by bodyweight.
+ */
+export function pulldownWarmups({ best, bodyweight, increment }) {
+  const [light, heavy] = best ? [best * 0.5, best * 0.65] : [bodyweight * 0.4, bodyweight * 0.55];
+  const step = increment || 2.5;
+  return [[light, 10], [heavy, 5]].map(([kg, reps]) => ({ kg: Math.max(step, round2(Math.floor(kg / step + 1e-9) * step)), reps }));
 }
 
 /** The training day after the most recent session from the rotation, or the first one. */

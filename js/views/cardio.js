@@ -2,7 +2,7 @@
 
 import { state, saveActive } from "../state.js";
 import { startWorkout } from "../workout.js";
-import { CARDIO } from "../cardio.js";
+import { CARDIO, cleanBpm } from "../cardio.js";
 import { actions, fmtClock, icon } from "../ui.js";
 
 /** A button per kind of cardio, which starts its clock. */
@@ -31,6 +31,12 @@ export function cardioCard(i) {
       <input class="cardio-clock num" inputmode="decimal" enterkeyhint="done" autocomplete="off" aria-label="Time" value="${clock(c)}" data-cardio="${i}" data-change="cardio-time">
       <button class="btn small" data-action="cardio-reset" data-i="${i}">Reset</button>
       <button class="btn small ${c.end && !waiting(c) ? "" : "primary"}" data-action="cardio-pause" data-i="${i}">${pauseLabel(c)}</button>
+    </div>
+    <div class="row cardio-row">
+      <button class="btn small" data-action="cardio-add" data-i="${i}" data-d="-15" aria-label="15 seconds less">−15 s</button>
+      <button class="btn small" data-action="cardio-add" data-i="${i}" data-d="15" aria-label="15 seconds more">+15 s</button>
+      <span class="grow"></span>
+      <label class="bpm">${icon.heart}<input class="num" inputmode="numeric" enterkeyhint="done" autocomplete="off" maxlength="3" placeholder="Peak bpm" aria-label="Peak heart rate in beats per minute" value="${c.bpm ?? ""}" data-change="cardio-bpm" data-i="${i}"></label>
     </div>
   </section>`;
 }
@@ -85,6 +91,20 @@ actions["cardio-pause"] = ({ i }) => {
   const c = state.active.cardio[+i];
   if (c.end) Object.assign(c, { start: Date.now() - (c.end - c.start), end: null });
   else c.end = Date.now();
+  return saveActive();
+};
+/** Move a clock by d seconds, running or not, down to zero at the lowest. */
+actions["cardio-add"] = ({ i, d }) => {
+  const c = state.active.cardio[+i];
+  c.start = Math.min(c.end ?? Date.now(), c.start - d * 1000);
+  return saveActive();
+};
+/** The peak heart rate, which is optional: an empty field, or no possible heart rate, takes it away. */
+actions["cardio-bpm"] = ({ i }, el) => {
+  const c = state.active.cardio[+i], bpm = cleanBpm(el.value);
+  if (bpm) c.bpm = bpm;
+  else delete c.bpm;
+  el.value = bpm ?? "";
   return saveActive();
 };
 /** Set a clock back to zero; it goes on running, or stays stopped. */

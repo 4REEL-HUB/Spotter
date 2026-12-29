@@ -2,7 +2,7 @@
 // (sets not marked as warm-ups) count toward records, volume and weekly sets.
 
 import { cleanCardio } from "./cardio.js";
-import { isSprint } from "./library.js";
+import { isSprint, isCarry } from "./library.js";
 import { e1rm, effectiveLoad, RETURN_AFTER_DAYS, daysBetween } from "./progression.js";
 
 const DAY_MS = 86400000;
@@ -30,9 +30,10 @@ export function cleanSession(s) {
   if (!ID.test(s?.id) || !/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?$/.test(s.start) || !Array.isArray(s.exercises)) return null;
   const exercises = s.exercises.filter((e) => ID.test(e?.ex) && Array.isArray(e.sets)).map((e) => ({
     ex: e.ex, ...(ID.test(e.slot) ? { slot: e.slot } : {}), ...(text(e.note) ? { note: text(e.note) } : {}),
+    ...(["attack", "maintain", "comeback"].includes(e.goal) ? { goal: e.goal } : {}),
     sets: e.sets.map((x) => ({
       kg: num(x?.kg), reps: Math.round(num(x?.reps)),
-      ...(x?.rir != null ? { rir: Math.round(num(x.rir)) } : {}), ...(x?.warmup ? { warmup: true } : {}),
+      ...(x?.rir != null ? { rir: Math.round(num(x.rir)) } : {}), ...(x?.warmup ? { warmup: true, ...(ID.test(x.as ?? "") ? { as: x.as } : {}) } : {}),
       ...(x?.type === "drop" || x?.type === "myo" ? { type: x.type } : {}),
       ...(num(x?.sec) ? { sec: num(x.sec) } : {}), ...(num(x?.dist) ? { dist: num(x.dist) } : {}),
     })),
@@ -45,7 +46,7 @@ export function cleanSession(s) {
   };
 }
 
-/** Map each exercise id to its sessions, oldest first, as {date, sessionId, sets} with working sets only. */
+/** Map each exercise id to its sessions, oldest first, as {date, sessionId, sets, goal} with working sets only. */
 export function indexByExercise(sessions) {
   const index = new Map();
   for (const s of sessions) {
@@ -54,7 +55,7 @@ export function indexByExercise(sessions) {
       const sets = working(e.sets);
       if (!sets.length) continue;
       if (!index.has(e.ex)) index.set(e.ex, []);
-      index.get(e.ex).push({ date, sessionId: s.id, sets });
+      index.get(e.ex).push({ date, sessionId: s.id, sets, ...(e.goal ? { goal: e.goal } : {}) });
     }
   }
   return index;
@@ -140,20 +141,26 @@ export function measureOf(entries, ex) {
  * equally heavy ones the one with the most reps. `isNew` marks a value never reached before.
  * `milestones`: every such value when it was reached first, with its step from the one before (`gain`)
  * and, when more reps followed at it later, the most of them (`most`). Both are oldest first.
+ * From the date of a `fresh` start on, bests count anew: that workout sets the first one (`start`), `best` is
+ * the best since then, and `allTime` the best ever.
  */
-export function trackRecord(entries, ex) {
+export function trackRecord(entries, ex, fresh = null) {
   const measure = measureOf(entries, ex);
   const valueOf = (s) => (measure === "sprints" ? s.count ?? 0 : measure === "reps" ? s.reps : measure === "sec" ? s.sec ?? 0 : s.kg ?? 0);
   const score = (s) => (measure === "help" ? -valueOf(s) : valueOf(s));
   const sessions = [], milestones = [];
+  let begun = !fresh;
   for (const { date, sessionId, sets } of entries) {
     let set = sets.filter((s) => (measure === "sec" ? s.sec > 0 : s.reps > 0))
       .reduce((a, b) => (!a || score(b) > score(a) || (score(b) === score(a) && b.reps > a.reps) ? b : a), null);
     if (!set) continue;
     if (measure === "sprints") set = { ...set, count: sets.length };
-    const top = milestones.at(-1);
+    const anew = !begun && date >= fresh;
+    if (anew) begun = true;
+    const top = anew ? null : milestones.at(-1);
     const isNew = !top || score(set) > score(top.set) + 1e-9;
     const point = { date, sessionId, set, value: valueOf(set), isNew };
+    if (!top) Object.assign(point, { start: true, ...(anew && milestones.length ? { fresh: true } : {}) });
     sessions.push(point);
     if (isNew) milestones.push({ ...point, gain: top ? Math.abs(point.value - top.value) : 0, most: null });
     if (measure !== "kg" && measure !== "help") continue;
@@ -162,17 +169,20 @@ export function trackRecord(entries, ex) {
       if (reps > (m.most?.reps ?? m.set.reps)) m.most = { reps, date };
     }
   }
-  return { measure, sessions, milestones, best: milestones.at(-1) ?? null };
+  const allTime = milestones.reduce((a, b) => (!a || score(b.set) > score(a.set) + 1e-9 ? b : a), null);
+  return { measure, sessions, milestones, best: milestones.at(-1) ?? null, allTime };
 }
 
 /**
  * Records set by each session: an exercise's best estimated one-rep max, heaviest weight or
  * set volume above those of all its earlier sessions. The first session of an exercise sets no
  * record. Assisted exercises have no weight record, since less assistance is the harder set.
+ * After a fresh start (`freshOf`, by exercise) only the sessions since then count.
  * Returns a map from session id to [{ex, kind, value}].
  */
-export function sessionRecords(sessions, exerciseOf, bodyweight) {
+export function sessionRecords(sessions, exerciseOf, bodyweight, freshOf = () => null) {
   const best = new Map();
+  const anew = new Set();
   const out = new Map();
   for (const s of sessions) {
     const found = [];
@@ -181,10 +191,16 @@ export function sessionRecords(sessions, exerciseOf, bodyweight) {
       const sets = working(e.sets);
       if (!ex || !sets.length) continue;
       const now = { ...sessionBest(sets, ex, bodyweight), weight: Math.max(...sets.map((x) => x.kg)) };
+      const fresh = freshOf(e.ex);
+      if (fresh && new Date(s.start) >= fresh && !anew.has(e.ex)) {
+        anew.add(e.ex);
+        best.delete(e.ex);
+      }
       const before = best.get(e.ex);
       if (before) {
         for (const kind of ["e1rm", "weight", "volume"]) {
           if (kind === "weight" && ex.load === "subtract") continue;
+          if (kind !== "weight" && isCarry(ex)) continue;
           if (now[kind] > 0 && now[kind] > before[kind] + 1e-9) found.push({ ex: e.ex, kind, value: now[kind] });
         }
       }
@@ -237,7 +253,7 @@ export function muscleShares(id, library) {
   const ex = library.exercises.get(id);
   if (!ex || ex.muscle === "other") return [];
   const secondary = library.patterns.get(ex.pattern)?.secondary ?? [];
-  return [[ex.muscle, 1], ...secondary.filter(([m]) => m !== ex.muscle)];
+  return [[ex.muscle, 1], ...[...secondary, ...(ex.also ?? [])].filter(([m]) => m !== ex.muscle)];
 }
 
 /** Per muscle: days since it was last trained, and its sets in the last 7 and 28 days. */

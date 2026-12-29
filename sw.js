@@ -2,10 +2,10 @@
 // filled as a whole and past the browser's cache, where files can be 10 minutes old. So the files of two
 // versions never mix, and the page shows a new version once it is complete (see js/update.js).
 
-const CACHE = "spotter-Fv1.2";
+const CACHE = "spotter-Fv1.21";
 const SHELL = [
   "./", "index.html", "manifest.webmanifest", "css/app.css",
-  "js/app.js", "js/cardio.js", "js/carry.js", "js/charts.js", "js/db.js", "js/history.js", "js/library.js", "js/program.js", "js/progression.js",
+  "js/app.js", "js/back-on-top.js", "js/cardio.js", "js/carry.js", "js/charts.js", "js/db.js", "js/goal.js", "js/history.js", "js/library.js", "js/program.js", "js/progression.js",
   "js/patch.js", "js/pull.js", "js/push.js", "js/reorder.js", "js/rest.js", "js/confetti.js", "js/explosion.js", "js/sounds.js", "js/state.js", "js/strong.js", "js/sync.js", "js/ui.js", "js/update.js", "js/version.js", "js/workout.js",
   "js/views/calendar.js", "js/views/cardio.js", "js/views/editor.js", "js/views/library-view.js", "js/views/log.js", "js/views/muscles.js", "js/views/progress.js", "js/views/settings.js",
   "js/views/sheet.js", "js/views/star.js", "js/views/suggest.js", "js/views/today.js", "js/views/training.js", "js/views/workout-view.js",
@@ -35,15 +35,26 @@ self.addEventListener("fetch", (event) => {
   }));
 });
 
-// A rest alert from the push server (see js/push.js), shown also when the app is closed.
+// An alert from the push server (see js/push.js), shown also when the app is closed. It can hold the one after
+// it, which is requested now, unless the app is on the screen again.
 self.addEventListener("push", (event) => {
   let message = {};
   try {
     message = event.data?.json() ?? {};
   } catch {}
-  event.waitUntil(self.registration.showNotification(message.title ?? "Rest is over",
-    { body: message.body ?? "", tag: "rest", icon: "icons/icon-192.png" }));
+  const { title = "Rest is over", body = "", tag = "rest", next, server } = message;
+  event.waitUntil(Promise.all([
+    self.registration.showNotification(title, { body, tag, renotify: true, icon: "icons/icon-192.png" }),
+    next && requestNext(next, server).catch(() => {}),
+  ]));
 });
+
+async function requestNext(next, server) {
+  const windows = await self.clients.matchAll({ type: "window" });
+  if (windows.some((w) => w.visibilityState === "visible")) return;
+  const subscription = await self.registration.pushManager.getSubscription();
+  if (subscription) await fetch(`${server}/schedule`, { method: "POST", body: JSON.stringify({ endpoint: subscription.endpoint, ...next }) });
+}
 
 // Tapping an alert opens the app.
 self.addEventListener("notificationclick", (event) => {

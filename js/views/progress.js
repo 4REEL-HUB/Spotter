@@ -1,14 +1,14 @@
 // Progress: workouts per week, the best lift per exercise, weekly sets per muscle, weekly
 // volume and recent new bests.
 
-import { state, exercise, bodyweight, weighIns, setWeight, saveProgram } from "../state.js";
+import { state, freshSince, exercise, bodyweight, weighIns, setWeight, saveProgram } from "../state.js";
 import { favorites } from "../program.js";
 import { weeklyStats, weightTrend, weekNumber, trackRecord } from "../history.js";
 import { PHASES } from "../program.js";
 import { openSheet, closeSheet } from "./sheet.js";
 import { MUSCLES, MINOR_MUSCLES } from "../library.js";
 import { lineChart, weightChart, barChart, heatmap, rangeStart, rangeChips } from "../charts.js";
-import { actions, esc, fmtDate, fmtKg, plural, toast, icon, liftText, liftReps } from "../ui.js";
+import { actions, esc, fmtDate, fmtKg, plural, toast, icon, liftText, liftReps, timesReps } from "../ui.js";
 import { moveItem } from "../reorder.js";
 import { starMark } from "./star.js";
 import { localIso } from "../workout.js";
@@ -30,8 +30,8 @@ export function progressView() {
   const recent = [...state.index].flatMap(([id, entries]) => {
     const ex = exercise(id);
     if (!ex) return [];
-    const { milestones, measure } = trackRecord(entries, ex);
-    return milestones.slice(1).filter((m) => (now - m.date) / DAY_MS <= 30).map((m) => ({ ...m, ex, measure }));
+    const { milestones, measure } = trackRecord(entries, ex, freshSince(id));
+    return milestones.filter((m) => !m.start && (now - m.date) / DAY_MS <= 30).map((m) => ({ ...m, ex, measure }));
   }).sort((a, b) => b.date - a.date);
 
   const weekLabel = (w) => fmtDate(w.start, { day: "numeric", month: "short" });
@@ -89,7 +89,7 @@ export function progressView() {
     ${recent.length ? `<div class="list">${recent.slice(0, 20).map((m) => `
       <a href="#session-${encodeURIComponent(m.sessionId)}">
         <div class="grow"><div class="title ellipsis">${esc(m.ex.name)}</div>
-          <div class="small muted">${[liftReps(m.set.reps, m.measure), fmtDate(m.date)].filter(Boolean).join(" · ")}</div></div>
+          <div class="small muted">${[liftReps(m.set, m.measure), fmtDate(m.date)].filter(Boolean).join(" · ")}</div></div>
         <b class="num" style="white-space:nowrap">${liftText(m.value, m.measure, m.ex)}</b>
       </a>`).join("")}</div>` : `<div class="empty small">No new bests in the last 30 days</div>`}`;
   return { title: "Progress", tab: "progress", body };
@@ -113,21 +113,21 @@ function strengthSection(now) {
   const range = state.ui.progressRange ?? "1Y";
   const day = (d, year) => fmtDate(d, { day: "numeric", month: "short", ...(year ? { year: "numeric" } : {}) });
   const tiles = tracked.map((id) => {
-    const { best, measure, milestones } = trackRecord(state.index.get(id), exercise(id));
+    const { best, measure } = trackRecord(state.index.get(id), exercise(id), freshSince(id));
     if (!best) return "";
-    const fresh = milestones.length > 1 && (now - best.date) / DAY_MS <= 30;
+    const fresh = !best.start && (now - best.date) / DAY_MS <= 30;
     const old = best.date.getFullYear() !== now.getFullYear();
     return `
       <button class="tile ${id === pick ? "on" : ""}" data-action="progress-ex" data-id="${id}">
         <div class="small ellipsis tile-name">${starMark(id)} ${esc(exercise(id).name)}</div>
         <div class="row" style="gap:6px;align-items:baseline"><b class="tile-value grow num">${liftText(best.value, measure, exercise(id))}</b>${fresh ? `<b class="small mode-up">New</b>` : ""}</div>
-        <div class="small muted ellipsis">${[liftReps(best.set.reps, measure), day(best.date, old)].filter(Boolean).join(" · ")}</div>
+        <div class="small muted ellipsis">${[liftReps(best.set, measure), day(best.date, old)].filter(Boolean).join(" · ")}</div>
       </button>`;
   }).join("");
   const from = rangeStart(range, now);
-  const { sessions, measure } = trackRecord(state.index.get(pick), exercise(pick));
+  const { sessions, measure } = trackRecord(state.index.get(pick), exercise(pick), freshSince(pick));
   const points = sessions.filter((p) => !from || p.date >= from)
-    .map((p) => ({ ...p, tip: `${day(p.date, true)}${p.isNew && p !== sessions[0] ? ", new best" : ""}: ${liftText(p.value, measure, exercise(pick))}${liftReps(1, measure) ? ` × ${p.set.reps}` : ""}` }));
+    .map((p) => ({ ...p, tip: `${day(p.date, true)}${p.isNew && !p.start ? ", new best" : ""}: ${liftText(p.value, measure, exercise(pick))}${timesReps(p.set, measure)}` }));
   return `
     <section class="card">
       <div class="row"><div class="eyebrow grow">Your best lifts</div><a class="small link-text" href="#tracked">Edit ›</a></div>

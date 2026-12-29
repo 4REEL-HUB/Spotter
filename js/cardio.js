@@ -1,6 +1,7 @@
 // Cardio in a workout: boxing, padel or anything else, logged in minutes. A workout in progress holds
 // {id, kind, start, end, at} in `cardio`: the clock runs from start (ms since 1970) until end, and `at` is
-// the number of exercises before it in the list. A logged session holds {kind, min}.
+// the number of exercises before it in the list. A logged session holds {kind, min}. Both can have `bpm`, the
+// peak heart rate, when it was entered.
 
 export const CARDIO = { boxing: "Boxing", padel: "Padel", cardio: "Cardio" };
 
@@ -28,7 +29,13 @@ export const WEEK_STEPS = [1, 40, 80, 120];
 export const cardioWithin = (sessions, today, days) => sessions
   .filter((s) => (today - new Date(s.start)) / 86400000 <= days).reduce((n, s) => n + sessionCardio(s), 0);
 
+/** A peak heart rate in beats per minute, or null when it is not a possible one. */
+export const cleanBpm = (v) => {
+  const bpm = Math.round(Number(v));
+  return bpm >= 40 && bpm <= 240 ? bpm : null;
+};
+
 /** Cardio from outside the app, or of a workout that ends: known kinds with at least a minute, a day at most. */
 export const cleanCardio = (list) => (Array.isArray(list) ? list : [])
-  .map((c) => ({ kind: c?.kind, min: Math.min(1440, Math.round(Number(c?.min) || 0)) }))
+  .map((c) => ({ kind: c?.kind, min: Math.min(1440, Math.round(Number(c?.min) || 0)), ...(cleanBpm(c?.bpm) ? { bpm: cleanBpm(c.bpm) } : {}) }))
   .filter((c) => Object.hasOwn(CARDIO, c.kind) && c.min >= 1);

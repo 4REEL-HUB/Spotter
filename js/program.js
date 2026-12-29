@@ -14,9 +14,9 @@
 // with the time of that choice (`keep`), diet phases with their start dates (`phases`), and the
 // exercises chosen for the one-rep-max dashboard (`tracked`).
 
-import { state, exercise, pattern, bodyweight, saveSettings, saveProgram, cleanValues, CATEGORY_DEFAULTS } from "./state.js";
+import { state, reindex, exercise, pattern, bodyweight, saveSettings, saveProgram, cleanValues, CATEGORY_DEFAULTS } from "./state.js";
 import { exerciseSeries, stalled, runWeeks, muscleStats } from "./history.js";
-import { MUSCLES, MINOR_MUSCLES } from "./library.js";
+import { MUSCLES, MINOR_MUSCLES, isSprint } from "./library.js";
 import { daysBetween, RETURN_AFTER_DAYS } from "./progression.js";
 import { WEIGHTED } from "./strong.js";
 import { CARDIO } from "./cardio.js";
@@ -99,6 +99,14 @@ export function trainingValue(id, key) {
 export const targetFor = (id) => ({ reps: trainingValue(id, "reps").value, rir: trainingValue(id, "rir").value });
 /** Rest after a working set of an exercise, in seconds. */
 export const restFor = (id) => trainingValue(id, "rest").value;
+/** Start an exercise fresh from a workout, given by its start: bests and advice count from there. Without one,
+ *  its whole log counts again. Nothing is deleted. */
+export async function startFresh(id, start) {
+  const { [id]: _, ...rest } = state.program.fresh ?? {};
+  state.program.fresh = start ? { ...rest, [id]: start } : rest;
+  await saveProgram();
+  reindex();
+}
 /** Whether the working sets of an exercise get warm-up sets. */
 export const warmupFor = (id) => trainingValue(id, "warmup").value;
 
@@ -193,6 +201,7 @@ export function cleanProgram(raw) {
     keep: Object.fromEntries(Object.entries(p.keep ?? {}).filter(([id, at]) => ID.test(id) && Number.isFinite(at))),
     favorites: Array.isArray(p.favorites) ? [...new Set(p.favorites.filter((id) => ID.test(id)))].slice(0, 20) : [...DEFAULT_FAVORITES],
     ...(Array.isArray(p.tracked) ? { tracked: p.tracked.filter((id) => ID.test(id)).slice(0, 20) } : {}),
+    ...(p.fresh && typeof p.fresh === "object" ? { fresh: Object.fromEntries(Object.entries(p.fresh).filter(([id, at]) => ID.test(id) && /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?$/.test(at))) } : {}),
     ...(Array.isArray(p.avoid) ? { avoid: [...new Set(p.avoid.filter((id) => ID.test(id)))].slice(0, 200) } : {}),
     phases: (Array.isArray(p.phases) ? p.phases : []).filter((x) => /^\d{4}-\d\d-\d\d$/.test(x?.date) && PHASES[x.phase])
       .map((x) => ({ date: x.date, phase: x.phase })),
@@ -307,7 +316,7 @@ export function alternativeSections(ex, slot, exclude, { home = false } = {}) {
     const fewest = (muscles, n) => muscles.filter((m) => !today.has(m))
       .sort((a, b) => (stats.get(a)?.sets7 ?? 0) - (stats.get(b)?.sets7 ?? 0)).slice(0, n);
     const bonus = [...fewest(MUSCLES, 2), ...fewest(MINOR_MUSCLES, 1)]
-      .map((m) => all.filter((id) => exercise(id).muscle === m && pattern(id).kind === "isolation").sort(order)[0]).filter(Boolean);
+      .map((m) => all.filter((id) => exercise(id).muscle === m && pattern(id).kind === "isolation" && !isSprint(exercise(id))).sort(order)[0]).filter(Boolean);
     sections.push(["Bonus: a muscle behind this week", bonus]);
   }
   return sections.filter(([, ids]) => ids.length);

@@ -5,6 +5,8 @@ export const actions = {};
 
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 export const fmtKg = (kg) => (kg == null ? "–" : String(Math.round(kg * 100) / 100));
+/** A weight without its unit: "10", or "+10" when it comes on top of the body. */
+export const fmtLoad = (kg, ex) => `${ex?.load === "add" && kg != null ? "+" : ""}${fmtKg(kg)}`;
 export const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 /** 1 as "1st", 12 as "12th", 23 as "23rd". */
 export const ordinal = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
@@ -35,8 +37,13 @@ export const fmtDate = (d, opts = { weekday: "short", day: "numeric", month: "sh
 export const fmtClock = (s) => `${s < 0 ? "+" : ""}${Math.floor(Math.abs(s) / 60)}:${String(Math.floor(Math.abs(s) % 60)).padStart(2, "0")}`;
 
 /** "8, 8, 7 × 68 kg" when all sets share a weight, else "8 × 68 kg, 9 × 64 kg". */
+/** Whether a logged set is a weight carried over a distance (see isCarry in library.js). */
+export const carrySet = (s) => s.dist > 0 && s.kg > 0 && s.reps === 1;
 /** Whether a logged set is a sprint (see isSprint in library.js). */
 export const sprintSet = (s) => s.dist > 0 && !s.kg && s.reps === 1;
+
+/** The short name of the exercise that a warm-up set is done on, without its equipment, such as "Lat Pulldown". */
+export const onOther = (name) => name.replace(/ [-(].*$/, "");
 
 /** A value of a track record (see trackRecord): "110 kg", "+10 kg" on top of bodyweight, "12 reps". */
 export function liftText(value, measure, ex) {
@@ -46,21 +53,24 @@ export function liftText(value, measure, ex) {
   if (measure === "help") return `${fmtKg(value)} kg help`;
   return `${ex.load === "add" && value > 0 ? "+" : ""}${fmtKg(value)} kg`;
 }
-/** The reps that go with it, or nothing when the value is reps or seconds itself. */
-export const liftReps = (reps, measure) => (measure === "kg" || measure === "help" ? plural(reps, "rep") : "");
+/** The reps, or the distance, that go with it in a set, or nothing when the value is reps or seconds itself. */
+export const liftReps = (set, measure) => (measure !== "kg" && measure !== "help" ? "" : carrySet(set) ? `${set.dist} m` : plural(set.reps, "rep"));
+/** The same behind the value, for a chart: " × 5" or " for 40 m". */
+export const timesReps = (set, measure) => (!liftReps(set, measure) ? "" : carrySet(set) ? ` for ${set.dist} m` : ` × ${set.reps}`);
 
-export function setsText(sets) {
+export function setsText(sets, ex) {
   if (!sets.length) return "";
   if (sets.every(sprintSet)) return sets.every((s) => s.dist === sets[0].dist) ? `${sets.length} × ${sets[0].dist} m` : `${sets.map((s) => s.dist).join(", ")} m`;
+  if (sets.every(carrySet)) return sets.every((s) => s.kg === sets[0].kg) ? `${sets.map((s) => s.dist).join(", ")} m × ${fmtKg(sets[0].kg)} kg` : sets.map((s) => `${s.dist} m × ${fmtKg(s.kg)} kg`).join(", ");
   const same = sets.every((s) => s.kg === sets[0].kg);
-  const body = same ? `${sets.map((s) => s.reps).join(", ")} × ${fmtKg(sets[0].kg)} kg` : sets.map((s) => `${s.reps} × ${fmtKg(s.kg)} kg`).join(", ");
+  const body = same && !sets[0].kg && sets.some((s) => s.reps) ? `${sets.map((s) => s.reps).join(", ")} reps` : same ? `${sets.map((s) => s.reps).join(", ")} × ${fmtLoad(sets[0].kg, ex)} kg` : sets.map((s) => `${s.reps} × ${fmtLoad(s.kg, ex)} kg`).join(", ");
   const rirs = sets.map((s) => s.rir).filter((r) => r != null);
   return rirs.length ? `${body} @ RIR ${rirs.join("/")}` : body;
 }
 
 export const RECORD_LABEL = { e1rm: "Est. 1RM", weight: "Heaviest weight", volume: "Set volume" };
 
-const MODE_LABEL = { up: "▲ Heavier", reps: "+ Reps", down: "▼ Lighter", return: "↺ After break", new: "New" };
+const MODE_LABEL = { up: "▲ Heavier", reps: "+ Reps", down: "▼ Lighter", return: "↺ Easy start", new: "New" };
 /** The badge of a plan's mode (see planExercise). A repeat of last time has none. */
 export const modeBadge = (mode) => (mode === "same" ? "" : `<span class="badge mode-${mode}">${MODE_LABEL[mode]}</span>`);
 
@@ -72,6 +82,8 @@ export const icon = {
   muscles: svg("M22 12h-4l-3 9L9 3l-3 9H2"),
   progress: svg("M3 3v18h18M7 14l4-4 3 3 6-7"),
   settings: svg("M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2zM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"),
+  other: svg("M8 3 4 7l4 4M4 7h16M16 21l4-4-4-4M20 17H4"),
+  heart: svg("M20.8 5.6a5.5 5.5 0 0 0-7.8 0L12 6.7l-1-1.1a5.5 5.5 0 1 0-7.8 7.8l8.8 8.8 8.8-8.8a5.5 5.5 0 0 0 0-7.8z"),
   check: svg("M20 6 9 17l-5-5"),
   reset: svg("M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"),
   swap: svg("m16 3 4 4-4 4M20 7H4M8 21l-4-4 4-4M4 17h16"),

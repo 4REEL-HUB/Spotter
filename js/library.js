@@ -9,21 +9,24 @@ async function readCsv(name) {
   return lines.map((line) => Object.fromEntries(line.split(",").map((v, i) => [keys[i], v])));
 }
 
+/** "triceps|glutes:1" as [["triceps", 0.5], ["glutes", 1]]. */
+const shares = (text) => (text ? text.split("|").map((m) => [m.split(":")[0], Number(m.split(":")[1] ?? 0.5)]) : []);
+
 /** Exercises and patterns by id, the built-in splits and the execution cues by exercise id
  *  (`{steps, images}`, built by tools/build_cues.py). Patterns in one `group` can stand in
  *  for each other in a slot. `secondary` lists the muscles a pattern trains indirectly, as
  *  muscle:share, where the share is the fraction of a set that counts for that muscle (0.5 when
- *  left out). */
+ *  left out). An exercise can have more of them in `also`, such as the grip of a pull-up. */
 export async function loadLibrary() {
   const [exercises, patterns, splits, cues] = await Promise.all([
     readCsv("exercises.csv"), readCsv("patterns.csv"), fetch(dataUrl("splits.json")).then((r) => r.json()),
     fetch(dataUrl("cues.json")).then((r) => r.json())]);
   return {
     cues: new Map(Object.entries(cues)),
-    exercises: new Map(exercises.map((e) => [e.id, { ...e, increment: Number(e.increment) }])),
+    exercises: new Map(exercises.map((e) => [e.id, { ...e, increment: Number(e.increment), also: shares(e.also) }])),
     patterns: new Map(patterns.map((p) => [p.pattern, {
       ...p, group: p.group || p.pattern,
-      secondary: p.secondary ? p.secondary.split("|").map((m) => [m.split(":")[0], Number(m.split(":")[1] ?? 0.5)]) : [],
+      secondary: shares(p.secondary),
     }])),
     splits,
   };
@@ -38,11 +41,23 @@ export async function loadLibrary() {
  * Spotter never suggests it.
  */
 export const isSprint = (ex) => ex?.pattern === "sprint";
+/** Whether an exercise is a weight that is carried over a distance: a set has both, with one rep. */
+export const isCarry = (ex) => ex?.pattern === "carry";
+/** Exercises whose sets have a distance. */
+export const byDistance = (ex) => isSprint(ex) || isCarry(ex);
+/** The distance of a first carry, in meters. */
+export const CARRY_M = 30;
 /** The distance of a first sprint, in meters. */
 export const SPRINT_M = 50;
+/** Whether an exercise is only ever done with the body, such as a crunch: its sets have no weight to enter,
+ *  unless its page gives it a weight step. Exercises where weight comes on top of the body (load "add"),
+ *  such as a pull-up, do have one. */
+export const bodyOnly = (ex) => ex?.equipment === "bodyweight" && ex.load === "none" && !ex.increment && !isSprint(ex);
+/** Whether an exercise is a pull-up of any kind with the body, which warms up on the lat pulldown. */
+export const isPullUp = (ex) => ex?.pattern === "vertical-pull" && ex.equipment === "bodyweight";
 /** A new set of an exercise in the log. */
-export const blankSet = (ex) => (isSprint(ex) ? { kg: 0, reps: 1, dist: SPRINT_M } : { kg: 0, reps: 8 });
+export const blankSet = (ex) => (isSprint(ex) ? { kg: 0, reps: 1, dist: SPRINT_M } : isCarry(ex) ? { kg: 0, reps: 1, dist: CARRY_M } : { kg: 0, reps: 8 });
 
 export const MUSCLES = ["chest", "back", "shoulders", "biceps", "triceps", "quads", "hamstrings", "glutes"];
 /** Muscles that the built-in days train only indirectly or not at all; direct work is optional. */
-export const MINOR_MUSCLES = ["calves", "abs", "traps"];
+export const MINOR_MUSCLES = ["calves", "abs", "traps", "grip"];
