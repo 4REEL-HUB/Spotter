@@ -131,13 +131,13 @@ function strengthSection(now) {
   return `
     <section class="card">
       <div class="row"><div class="eyebrow grow">Your best lifts</div><a class="small link-text" href="#tracked">Edit ›</a></div>
-      <div class="tiles">${tiles}</div>
       <div class="row" style="margin-top:14px"><b class="grow ellipsis">${starMark(pick)} ${esc(exercise(pick).name)}</b>
         <span class="small muted best-key"><i></i>New best</span></div>
       <div class="small muted">Best set of each workout</div>
       ${lineChart(points, { from: from && points.length ? from : null })}
       <div class="chips">${rangeChips("progress-range", range)}</div>
       <a class="small link-text best-more" href="#exercise-${pick}">Full track record ›</a>
+      <div class="tiles" style="margin-top:16px">${tiles}</div>
     </section>`;
 }
 
