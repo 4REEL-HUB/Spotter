@@ -184,11 +184,17 @@ function viewCard(e, prs) {
       <span class="rir">${x.as ? esc(onOther(exercise(x.as)?.name ?? "")) : x.rir != null ? `RIR ${x.rir}` : ""}</span>
       <span class="e1rm num">${ex && !byDistance(ex) && !bodyOnly(ex) && !x.warmup && !x.type ? `1RM ${Math.round(setE1rm(x, ex, bodyweight()))}` : ""}</span>
     </div></div>`).join("");
-  const stat = (label, value, kind) => `<span class="${isPr(kind) ? "pr-val" : ""}">${label} <b class="num">${value}</b>${isPr(kind) ? " PR" : ""}</span>`;
+  // The bests of this workout in plain text, and those that are records as pills below them.
+  const stats = [
+    ...(best ? [["e1rm", "Best 1RM", `${Math.round(best.e1rm)} kg`], ["volume", "Set volume", `${Math.round(best.volume).toLocaleString()} kg`]] : []),
+    ...mine.filter((r) => r.kind === "weight" || !best).map((r) => [r.kind, RECORD_LABEL[r.kind], `${fmtKg(r.value)} kg`]),
+  ];
+  const plain = stats.filter(([kind]) => !isPr(kind)).map(([, label, value]) => `<span>${label} <b class="num">${value}</b></span>`).join("");
+  const pills = stats.filter(([kind]) => isPr(kind)).map(([, label, value]) => `<span class="pr-badge num">${label} ${value} PR</span>`).join("");
   return `<section class="ex-card"><div class="ex-head">
       <a class="name" style="color:inherit;text-decoration:none" href="#exercise-${e.ex}">${esc(ex?.name ?? e.ex)}</a>
-      ${best ? `<div class="best small">${stat("Best 1RM", `${Math.round(best.e1rm)} kg`, "e1rm")}${stat("Set volume", `${Math.round(best.volume).toLocaleString()} kg`, "volume")}</div>` : ""}
-      ${isPr("weight") ? `<div class="pr-tags"><span class="pr-badge">${RECORD_LABEL.weight} PR</span></div>` : ""}
+      ${plain ? `<div class="best small">${plain}</div>` : ""}
+      ${pills ? `<div class="pr-tags">${pills}</div>` : ""}
       ${e.note ? `<div class="small muted">${esc(e.note)}</div>` : ""}</div>${rows}</section>`;
 }
 
