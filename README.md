@@ -14,7 +14,7 @@ The optional Sync keeps an encrypted copy in a private GitHub repository of your
 
 ## Development
 
-The app is plain HTML, CSS and JavaScript modules without a build step. To run it, run `python -m http.server 8765` in the folder that contains the repository folder and open `http://127.0.0.1:8765/<repository folder>/`. The tests run at `tests/progression.html` on the same server. Change the `CACHE` name in `sw.js` with every push to `main`, so installed copies fetch the new files.
+The app is plain HTML, CSS and JavaScript modules without a build step. To run it, run `python -m http.server 8765` in the folder that contains the repository folder and open `http://127.0.0.1:8765/<repository folder>/`. The tests run at `tests/progression.html` on the same server. Raise the version in `js/version.js` and in the `CACHE` name in `sw.js` with every push to `main`, so installed copies fetch the new files and Today shows which version runs.
 
 Rest-timer notifications come from a Cloudflare Worker in `push/`, which `python push/deploy.py` deploys.
 

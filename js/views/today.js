@@ -14,6 +14,7 @@ import { actions, ask, choose, esc, fmtKg, plural, since, modeBadge, icon, linkB
 import { toggleLink } from "../reorder.js";
 import { editor } from "./editor.js";
 import { starMark } from "./star.js";
+import { VERSION } from "../version.js";
 
 /** What a workout holds in words: "5 exercises · 17 sets", "2 exercises · 6 sets · cardio" or "Cardio". */
 function contents(t, sets = "sets") {
@@ -112,7 +113,7 @@ export function today() {
       </button>
       <div class="fold-body">${splitList()}</div>
     </section>`;
-  return { title: "Today", tab: "today", body };
+  return { title: "Today", tag: VERSION, tab: "today", body };
 }
 
 export const settingsLink = () => `<a class="icon-btn" href="#setup" aria-label="Settings">${icon.settings}</a>`;

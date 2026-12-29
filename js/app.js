@@ -89,7 +89,7 @@ function layout(view, workout) {
     <header class="top ${workout ? "swipe-down" : ""}" ${workout ? `data-action="minimize"` : ""}>
       ${workout ? `<button class="grabber" data-action="minimize" aria-label="Minimize workout"></button>` : ""}
       ${view.back ? `<a class="back" href="${esc(trail.at(-1)?.hash ?? view.back)}">‹ Back</a>` : ""}
-      <h1 class="ellipsis">${esc(view.title)}</h1>${view.right ?? (view.tab ? settingsLink() : "")}
+      <h1 class="ellipsis">${esc(view.title)}${view.tag ? ` <span class="tag">${esc(view.tag)}</span>` : ""}</h1>${view.right ?? (view.tab ? settingsLink() : "")}
     </header>
     <main class="${view.mainClass ?? ""}">${view.body}</main>
     ${state.active && !workout ? miniBar() : ""}

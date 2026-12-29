@@ -7,6 +7,7 @@ import { e1rm, planExercise, nextSetWeight, warmupSets, finisherSets, nextTempla
 import { indexByExercise, sessionRecords, beatsE1rm, stalled, records, muscleShares, weeklyStats, weekNumber, trackRecord, cleanSession, setCount } from "../js/history.js";
 import { cleanCardio, mixedList } from "../js/cardio.js";
 import { patch } from "../js/patch.js";
+import { VERSION } from "../js/version.js";
 import { DEFAULT_AVOID, cleanProgram, trainingValue, warmupFor, builtinDays, dayPlan, template, proposeChange } from "../js/program.js";
 import { state, cleanSettings, storedSettings } from "../js/state.js";
 import { parseCsv, csvKind, weighIns, strongSessions, splitWeighted } from "../js/strong.js";
@@ -306,6 +307,7 @@ check("sets: a new working set copies the last one and goes before a finisher", 
 
 {
   const library = await loadLibrary();
+  check("version: the cache is named after it", (await (await fetch("../sw.js")).text()).includes(`CACHE = "spotter-${VERSION}"`), true);
   const missing = [...library.exercises.keys()].filter((id) => !library.cues.get(id)?.steps.length);
   check("cues: every exercise has steps", missing, []);
   const images = [...new Set([...library.cues.values()].flatMap((c) => c.images))];
