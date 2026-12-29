@@ -1,18 +1,19 @@
-// Service worker: keeps the app usable offline. Files are served from the cache and refreshed
-// from the network in the background, so a new version is picked up on the next launch.
+// Service worker: keeps the app usable offline. Each version has a cache of its own, which is
+// filled as a whole and past the browser's cache, where files can be 10 minutes old. So the files of two
+// versions never mix, and the page shows a new version once it is complete (see js/update.js).
 
-const CACHE = "spotter-Fv1.1";
+const CACHE = "spotter-Fv1.2";
 const SHELL = [
   "./", "index.html", "manifest.webmanifest", "css/app.css",
   "js/app.js", "js/cardio.js", "js/carry.js", "js/charts.js", "js/db.js", "js/history.js", "js/library.js", "js/program.js", "js/progression.js",
-  "js/patch.js", "js/pull.js", "js/push.js", "js/reorder.js", "js/rest.js", "js/confetti.js", "js/explosion.js", "js/sounds.js", "js/state.js", "js/strong.js", "js/sync.js", "js/ui.js", "js/version.js", "js/workout.js",
+  "js/patch.js", "js/pull.js", "js/push.js", "js/reorder.js", "js/rest.js", "js/confetti.js", "js/explosion.js", "js/sounds.js", "js/state.js", "js/strong.js", "js/sync.js", "js/ui.js", "js/update.js", "js/version.js", "js/workout.js",
   "js/views/calendar.js", "js/views/cardio.js", "js/views/editor.js", "js/views/library-view.js", "js/views/log.js", "js/views/muscles.js", "js/views/progress.js", "js/views/settings.js",
   "js/views/sheet.js", "js/views/star.js", "js/views/suggest.js", "js/views/today.js", "js/views/training.js", "js/views/workout-view.js",
   "data/cues.json", "data/exercises.csv", "data/patterns.csv", "data/splits.json", "sounds/bell.mp3", "sounds/explosion.mp3", "sounds/fahhh.mp3", "img/explosion.png", "icons/icon.svg", "icons/icon-180.png", "icons/icon-192.png",
 ];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((path) => new Request(path, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (event) => {
@@ -26,15 +27,11 @@ self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET" || url.origin !== location.origin) return;
   event.respondWith(caches.open(CACHE).then(async (cache) => {
     const cached = await cache.match(event.request, { ignoreSearch: true });
-    const fresh = fetch(event.request).then((res) => {
-      if (res.ok) cache.put(event.request, res.clone());
-      return res;
-    });
-    if (cached) {
-      event.waitUntil(fresh.catch(() => {}));
-      return cached;
-    }
-    return fresh;
+    if (cached) return cached;
+    // Files outside SHELL, such as the exercise photos, are kept once they were shown.
+    const res = await fetch(event.request);
+    if (res.ok) event.waitUntil(cache.put(event.request, res.clone()));
+    return res;
   }));
 });
 
