@@ -1,5 +1,6 @@
 // The workout calendar: a sheet from the top of the screen with every month since January 2020,
-// which scrolls up and down and opens with the current month in full. A day with a workout has a check mark.
+// which scrolls up and down and opens with the current month in full. A day with a workout has a check mark,
+// and today has an outline around both.
 // The bar at its foot drags it to any size up to the whole screen, which it keeps until it closes. Let
 // go in motion, it glides on a little; a strong swipe down fills the screen and one up closes the
 // sheet. A tap on the bar or beside the sheet closes it too, and so does letting go near the top.
@@ -21,12 +22,13 @@ const START = "2020-01";
 
 const pad = (n) => String(n).padStart(2, "0");
 
-/** One month as a grid of weeks that start on Monday. `days` holds the dates with a workout. */
-function monthHtml(year, month, days) {
+/** One month as a grid of weeks that start on Monday. `days` holds the dates with a workout, and `today` is a date like them. */
+function monthHtml(year, month, days, today) {
   const first = new Date(year, month, 1);
   const cells = Array.from({ length: new Date(year, month + 1, 0).getDate() }, (_, i) => {
-    const on = days.has(`${year}-${pad(month + 1)}-${pad(i + 1)}`);
-    return `<div class="cal-day ${on ? "on" : ""}" ${i ? "" : `style="grid-column-start:${((first.getDay() + 6) % 7) + 1}"`}>
+    const date = `${year}-${pad(month + 1)}-${pad(i + 1)}`;
+    const on = days.has(date);
+    return `<div class="cal-day ${on ? "on" : ""} ${date === today ? "today" : ""}" ${date === today ? `aria-current="date"` : ""} ${i ? "" : `style="grid-column-start:${((first.getDay() + 6) % 7) + 1}"`}>
       ${i + 1}<span class="cal-check" ${on ? `role="img" aria-label="Workout"` : ""}>${on ? icon.check : ""}</span></div>`;
   }).join("");
   return `<section class="cal-month"><div class="eyebrow">${esc(fmtDate(first, { month: "long", year: "numeric" }))}</div><div class="cal-grid">${cells}</div></section>`;
@@ -35,6 +37,7 @@ function monthHtml(year, month, days) {
 export function openCalendar() {
   const days = new Set(state.sessions.map((s) => s.start.slice(0, 10)));
   const now = new Date();
+  const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
   const [year, month] = [state.sessions[0]?.start ?? START, START].sort()[0].split("-").map(Number);
   const count = (now.getFullYear() - year) * 12 + now.getMonth() - (month - 1) + 1;
   const months = Array.from({ length: count }, (_, i) => new Date(now.getFullYear(), now.getMonth() - (count - 1 - i), 1));
@@ -48,7 +51,7 @@ export function openCalendar() {
         <h2 style="margin:0">Calendar</h2>
         <div class="cal-grid cal-week small muted">${weekdays}</div>
       </div>
-      <div class="sheet-scroll">${months.map((m) => monthHtml(m.getFullYear(), m.getMonth(), days)).join("")}</div>
+      <div class="sheet-scroll">${months.map((m) => monthHtml(m.getFullYear(), m.getMonth(), days, today)).join("")}</div>
       <div class="cal-foot"><div class="grabber" aria-hidden="true"></div></div>
     </div>`;
   overlay(bg);

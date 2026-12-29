@@ -412,6 +412,12 @@ body:has(.sheet-bg, .dropdown-bg) { overflow: hidden; }
 .cal-week { padding: 12px 0 6px; }
 .cal-day { padding: 4px 0; color: var(--muted); }
 .cal-day.on { color: var(--text); font-weight: 700; }
+/* The outline of today has room for its number and check mark. The number stays in line with the week. */
+.cal-day.today { position: relative; }
+.cal-day.today::before {
+  content: ""; box-sizing: border-box; position: absolute; top: calc(50% - 25px); left: calc(50% - 17px); width: 34px; height: 52px;
+  border: 1px solid var(--muted); border-radius: 6px;
+}
 .cal-check { display: grid; place-items: center; width: 20px; height: 20px; margin: 2px auto 0; border-radius: 50%; }
 .cal-day.on .cal-check { background: var(--accent); color: var(--accent-ink); }
 .cal-check svg { width: 12px; height: 12px; stroke-width: 3.5; }
