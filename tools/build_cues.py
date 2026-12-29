@@ -159,13 +159,27 @@ STEPS = {
 
 
 # Exercises that the source does not have, with steps of our own and no photos.
-OWN = {"sprint": [
-    "Warm up first: a few minutes of easy running, then two or three runs over the same distance that get faster each time.",
-    "Start leaning forward, and push the ground away behind you with long, strong steps.",
-    "Come up to standing tall over the first 20 meters or so. Keep your hips high, and let your feet land under your body, not in front of it.",
-    "Drive your arms from the shoulders, and keep your face, neck and hands loose.",
-    "Slow down gradually after the line. Walk back and rest until you can run the next one just as fast."
-]}
+OWN = {
+    "sprint": [
+        "Warm up first: a few minutes of easy running, then two or three runs over the same distance that get faster each time.",
+        "Start leaning forward, and push the ground away behind you with long, strong steps.",
+        "Come up to standing tall over the first 20 meters or so. Keep your hips high, and let your feet land under your body, not in front of it.",
+        "Drive your arms from the shoulders, and keep your face, neck and hands loose.",
+        "Slow down gradually after the line. Walk back and rest until you can run the next one just as fast."
+    ],
+    "squat-bodyweight": [
+        "Stand with your feet about shoulder-width apart and your toes turned out a little. Hold your arms in front of you for balance.",
+        "Breathe in, and sit down between your hips by bending your knees and hips together. Let your knees follow the direction of your toes.",
+        "Go as deep as you can with your heels on the floor and your back in its natural curve. Aim for thighs level with the floor or lower.",
+        "Push the floor away through your whole foot and stand up tall while you breathe out."
+    ],
+    "deadlift-bodyweight": [
+        "Stand tall with your feet hip-width apart, your knees slightly bent and your hands on the front of your thighs.",
+        "Push your hips straight back, as if to close a door behind you, and let your hands slide down along your legs. Keep your back flat and your neck in line with it.",
+        "Stop when you feel a stretch in your hamstrings, or before your back starts to round. For most people the hands are then around the knees or shins.",
+        "Squeeze your glutes and bring your hips forward until you stand tall again. Do not lean back at the top."
+    ]
+}
 
 
 def main():

@@ -73,6 +73,10 @@ export function exerciseCategory(id) {
 }
 export const CATEGORY_LABEL = { heavy: "Barbell compounds", compound: "Other compounds", isolation: "Isolations" };
 
+/** The squat and deadlift without a weight. They rest like other compounds, and a built-in day does not
+ *  pick them for a squat or hinge slot by itself, where they are no stand-in for a loaded exercise. */
+const UNLOADED = new Set(["squat-bodyweight", "deadlift-bodyweight"]);
+
 /** Movement patterns of squat and deadlift variations, leg press included, which rest
  *  settings.restSquatHinge. */
 const SQUAT_HINGE = new Set(["squat", "leg-press", "hinge"]);
@@ -87,7 +91,7 @@ export function trainingValue(id, key) {
   const category = exerciseCategory(id);
   const own = state.program?.exercises?.[id]?.[key];
   if (own != null) return { value: own, from: "exercise" };
-  if (key === "rest" && SQUAT_HINGE.has(exercise(id).pattern)) return { value: state.settings.restSquatHinge, from: "category" };
+  if (key === "rest" && SQUAT_HINGE.has(exercise(id).pattern) && !UNLOADED.has(id)) return { value: state.settings.restSquatHinge, from: "category" };
   const mine = state.settings.categories[category][key];
   return mine != null ? { value: mine, from: "category" } : { value: CATEGORY_DEFAULTS[category][key], from: "default" };
 }
@@ -236,7 +240,7 @@ const groupOf = (id) => state.library.patterns.get(exercise(id)?.pattern)?.group
  *  Without the avoided ones, and when none is left, those of the pattern that takes its place. */
 export function slotOptions({ pattern: p, prefer = [] }) {
   const group = state.library.patterns.get(p).group;
-  const pool = [...state.library.exercises.keys()].filter((id) => groupOf(id) === group && !prefer.includes(id)).sort(byUse());
+  const pool = [...state.library.exercises.keys()].filter((id) => groupOf(id) === group && !prefer.includes(id) && !UNLOADED.has(id)).sort(byUse());
   const options = [...prefer.filter((id) => exercise(id)), ...pool].filter((id) => !avoided(id));
   return options.length || !INSTEAD[p] ? options : slotOptions({ pattern: INSTEAD[p] });
 }

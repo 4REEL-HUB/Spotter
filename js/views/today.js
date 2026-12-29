@@ -1,6 +1,6 @@
 // Today: the next training day, whose plan with each exercise's planned load folds open, an empty
 // workout, a panel for every other workout to choose from (the days of the active split and the
-// user's templates), and the choice of split. Tapping a panel offers Start, Show plan and Edit. Also the page that edits one of
+// user's templates), and the choice of split. Tapping a panel offers Load, Show plan and Edit. Also the page that edits one of
 // the user's templates or their own version of a built-in day.
 
 import { state, exercise, saveProgram } from "../state.js";
@@ -129,21 +129,21 @@ function splitList() {
     </button>`).join("")}</div>`;
 }
 
-/** A tapped panel: start the workout, show its plan at the top, or edit it. */
+/** A tapped panel: load the workout at the top, where the blue button starts it, show its plan there, or edit it. */
 actions.panel = async ({ id }) => {
   const pick = await choose(template(id).name, [
-    state.active ? { key: "resume", label: "Resume the workout in progress" } : { key: "start", label: "Start workout" },
+    state.active ? { key: "resume", label: "Resume the workout in progress" } : { key: "load", label: "Load workout" },
     { key: "plan", label: "Show the plan" },
     { key: "edit", label: "Edit" },
   ]);
-  if (pick === "start") return actions.start({ id });
   if (pick === "resume") {
     location.hash = "#workout";
     return "keep";
   }
-  if (pick === "plan") {
-    Object.assign(state.ui, { day: id, showPlan: true });
-    window.scrollTo(0, 0);
+  if (pick === "load" || pick === "plan") {
+    Object.assign(state.ui, { day: id, showPlan: pick === "plan" });
+    // After the render, which keeps the page where it is.
+    requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
   }
   if (pick === "edit") return actions["edit-workout"]({ id });
 };
