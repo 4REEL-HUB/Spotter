@@ -8,7 +8,7 @@ import { PHASES } from "../program.js";
 import { openSheet, closeSheet } from "./sheet.js";
 import { MUSCLES, MINOR_MUSCLES } from "../library.js";
 import { lineChart, weightChart, barChart, heatmap, rangeStart, rangeChips } from "../charts.js";
-import { actions, esc, fmtDate, fmtKg, plural, toast, icon, liftText, liftReps, timesReps } from "../ui.js";
+import { actions, esc, fmtDate, fmtKg, fitName, plural, toast, icon, liftText, liftReps, timesReps } from "../ui.js";
 import { moveItem } from "../reorder.js";
 import { starMark } from "./star.js";
 import { localIso } from "../workout.js";
@@ -119,7 +119,7 @@ function strengthSection(now) {
     const old = best.date.getFullYear() !== now.getFullYear();
     return `
       <button class="tile ${id === pick ? "on" : ""}" data-action="progress-ex" data-id="${id}">
-        <div class="small ellipsis tile-name">${starMark(id)} ${esc(exercise(id).name)}</div>
+        <div class="small tile-name">${fitName(exercise(id).name, `${starMark(id)} `)}</div>
         <div class="row" style="gap:6px;align-items:baseline"><b class="tile-value grow num">${liftText(best.value, measure, exercise(id))}</b>${fresh ? `<b class="small mode-up">New</b>` : ""}</div>
         <div class="small muted ellipsis">${[liftReps(best.set, measure), day(best.date, old)].filter(Boolean).join(" · ")}</div>
       </button>`;

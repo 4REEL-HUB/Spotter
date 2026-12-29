@@ -2,7 +2,7 @@
 // filled as a whole and past the browser's cache, where files can be 10 minutes old. So the files of two
 // versions never mix, and the page shows a new version once it is complete (see js/update.js).
 
-const CACHE = "spotter-Fv1.22.1";
+const CACHE = "spotter-Fv1.22.2";
 const SHELL = [
   "./", "index.html", "manifest.webmanifest", "css/app.css",
   "js/app.js", "js/back-on-top.js", "js/cardio.js", "js/carry.js", "js/charts.js", "js/db.js", "js/goal.js", "js/history.js", "js/library.js", "js/program.js", "js/progression.js",

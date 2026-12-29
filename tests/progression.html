@@ -7,6 +7,7 @@ import { e1rm, planExercise, planComeback, pulldownWarmups, nextSetWeight, warmu
 import { indexByExercise, sessionRecords, beatsE1rm, stalled, records, muscleShares, weeklyStats, weekNumber, trackRecord, cleanSession, setCount } from "../js/history.js";
 import { cleanCardio, mixedList } from "../js/cardio.js";
 import { patch } from "../js/patch.js";
+import { dateTicks } from "../js/charts.js";
 import { advise, freshStartAfter, backOnTop } from "../js/goal.js";
 import { VERSION } from "../js/version.js";
 import { DEFAULT_AVOID, cleanProgram, trainingValue, warmupFor, builtinDays, dayPlan, template, proposeChange } from "../js/program.js";
@@ -218,6 +219,14 @@ check("clean: a fresh start is a date per exercise", cleanProgram({ version: 3, 
   check("back on top: a peak day does not raise the old level", top(100, [[60, 110], ...dip]), true);
   check("back on top: the best of the last year too, not only of all time", top(100, [[900, 140], [890, 140], [880, 140], ...dip]), true);
   check("back on top: needs three workouts", top(100, [[70, 100], [60, 100]]), false);
+}
+{
+  const axis = (a, b) => dateTicks(+new Date(...a), +new Date(...b)).map((x) => [x.date.getFullYear(), x.date.getMonth() + 1, x.date.getDate(), x.year]);
+  check("dates below a chart: a year in quarters, with the year at its start", axis([2025, 11, 29], [2026, 11, 26]), [[2026, 1, 1, "2026"], [2026, 4, 1, null], [2026, 7, 1, null], [2026, 10, 1, null]]);
+  check("dates below a chart: three months, and a new year on the way", axis([2026, 10, 20], [2027, 1, 18]), [[2026, 12, 1, "2026"], [2027, 1, 1, "2027"], [2027, 2, 1, null]]);
+  check("dates below a chart: ten days", axis([2026, 11, 10, 18], [2026, 11, 20, 18]).map((x) => x[2]), [12, 14, 16, 18, 20]);
+  check("dates below a chart: six years", dateTicks(+new Date(2020, 5, 1), +new Date(2026, 11, 1)).map((x) => [x.text, x.year]), [["2022", null], ["2024", null], ["2026", null]]);
+  check("dates below a chart: two to five of them, whatever the length", [1, 2, 5, 9, 20, 45, 80, 120, 200, 300, 365, 500, 800, 1500, 4000, 9000].every((d) => { const n = dateTicks(+new Date(2026, 11, 29, 9) - d * 86400000, +new Date(2026, 11, 29, 9)).length; return n >= 2 && n <= 5; }), true);
 }
 check("warm-up: on the lat pulldown, by its log or else by bodyweight", [pulldownWarmups({ best: 100, bodyweight: 105, increment: 2.5 }), pulldownWarmups({ bodyweight: 105, increment: 2.5 })].map((l) => l.map((s) => [s.reps, s.kg])), [[[10, 50], [5, 65]], [[10, 40], [5, 57.5]]]);
 check("clean: a warm-up on another exercise is kept, on warm-ups only", cleanSession({ id: "a", start: "2026-01-01T10:00", exercises: [{ ex: "pull-up", sets: [{ kg: 40, reps: 10, warmup: true, as: "lat-pulldown-cable" }, { kg: 0, reps: 7, as: "lat-pulldown-cable" }] }] }).exercises[0].sets.map((s) => s.as ?? null), ["lat-pulldown-cable", null]);

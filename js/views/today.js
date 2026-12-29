@@ -83,7 +83,7 @@ export function today() {
   const body = `
     ${welcome}${back}
     <div class="stats three">
-      <a class="stat last-workout" ${last ? `href="#session-${encodeURIComponent(last.id)}"` : ""}><b class="num">${!last ? "–" : since(new Date(last.start)) === "0 d" ? "today" : `${since(new Date(last.start))} ago`}</b><span>last workout</span></a>
+      <a class="stat last-workout ${last && since(new Date(last.start)) === "0 d" ? "shines" : ""}" ${last ? `href="#session-${encodeURIComponent(last.id)}"` : ""}><b class="num">${!last ? "–" : since(new Date(last.start)) === "0 d" ? "today" : `${since(new Date(last.start))} ago`}</b><span>last workout</span></a>
       <a class="stat" href="#history" data-action="history-calendar"><b class="num">${perWeek.toFixed(1)}</b><span>per week <i>(last 4 wks)</i></span></a>
       <div class="stat"><b class="num">${cardioWithin(state.sessions, new Date(), 30)}</b><span>min cardio <i>(last 30 days)</i></span></div>
     </div>
@@ -129,18 +129,16 @@ export function today() {
   return { title: "Today", tag: VERSION, tab: "today", body };
 }
 
-/** Once, when Today shows again after a finished workout: the words of the last workout swell and settle, and
- *  then a diagonal bar of light runs over their letters (see .last-workout in css/app.css). */
-export function shineAfterWorkout() {
+/** Once, when Today shows again after a finished workout: the words of the last workout swell and settle,
+ *  before the bar of light that runs over their letters all day (see .last-workout in css/app.css). */
+export function swellAfterWorkout() {
   const tile = document.querySelector("#app .last-workout");
   if (!state.ui.finished || !tile) return;
   state.ui.finished = false;
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  [...tile.children].forEach((line, i) => {
+  for (const line of tile.children) {
     line.animate([{ transform: "none" }, { transform: "scale(1.14)" }, { transform: "none" }], { delay: 350, duration: 480, easing: "ease-in-out" });
-    // The bar leans, so it reaches the lower line a little later.
-    line.animate([{ backgroundPosition: "100% 0" }, { backgroundPosition: "0% 0" }], { delay: 850 + i * 70, duration: 750, easing: "ease-in-out" });
-  });
+  }
 }
 
 export const settingsLink = () => `<a class="icon-btn" href="#setup" aria-label="Settings">${icon.settings}</a>`;

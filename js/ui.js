@@ -45,6 +45,13 @@ export const sprintSet = (s) => s.dist > 0 && !s.kg && s.reps === 1;
 /** The short name of the exercise that a warm-up set is done on, without its equipment, such as "Lat Pulldown". */
 export const onOther = (name) => name.replace(/ [-(].*$/, "");
 
+/** The name of an exercise on one line. Where it is too long, its equipment, such as "(Cable)", goes as a
+ *  whole, and only a name that is still too long ends in dots. `before` is HTML in front of the name. */
+export function fitName(name, before = "", after = "") {
+  const [, main, gear] = name.match(/^(.*?)( \([^()]*\))?$/);
+  return `<span class="fit-name"><span class="ellipsis">${before}${esc(main)}${after}</span>${gear ? `<span>&nbsp;${esc(gear.trim())}</span>` : ""}</span>`;
+}
+
 /** A value of a track record (see trackRecord): "110 kg", "+10 kg" on top of bodyweight, "12 reps". */
 export function liftText(value, measure, ex) {
   if (measure === "reps") return plural(value, "rep");

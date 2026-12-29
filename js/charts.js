@@ -42,6 +42,42 @@ function ticks(lo, hi) {
 
 export const compact = (v) => (Math.abs(v) >= 1000 ? `${Math.round(v / 100) / 10}K`.replace(".0K", "K") : String(Math.round(v)));
 
+/** Steps between the dates below a chart, in days, months or years, from fine to coarse. */
+const DATE_STEPS = [...[1, 2, 3, 7, 14].map((n) => ({ n, unit: "day" })), ...[1, 2, 3, 6].map((n) => ({ n, unit: "month" })), ...[1, 2, 5, 10, 25].map((n) => ({ n, unit: "year" }))];
+
+/**
+ * The dates to name below a chart from t0 to t1 (ms): at most five, on days, starts of months or starts of
+ * years, whichever fits how long that is. Days and months come with their `year` where it changes and on the
+ * first one, so that "Dec 25" can never be taken for a day. Returns [{date, text, year}].
+ */
+export function dateTicks(t0, t1) {
+  const a = new Date(t0);
+  const at = ({ n, unit }, i) => (unit === "day" ? new Date(a.getFullYear(), a.getMonth(), a.getDate() + i * n)
+    : unit === "month" ? new Date(a.getFullYear(), (Math.floor(a.getMonth() / n) + i) * n, 1)
+      : new Date((Math.floor(a.getFullYear() / n) + i) * n, 0, 1));
+  for (const step of DATE_STEPS) {
+    const dates = [];
+    for (let i = 0; dates.length <= 5 && at(step, i) <= t1; i++) if (at(step, i) >= t0) dates.push(at(step, i));
+    if (dates.length > 5) continue;
+    // A chart of a day or two has its ends named.
+    const list = dates.length > 1 ? dates : [a, new Date(t1)];
+    const unit = dates.length > 1 ? step.unit : "day";
+    return list.map((date, i) => ({
+      date, text: unit === "year" ? String(date.getFullYear()) : fmtDate(date, unit === "month" ? { month: "short" } : { day: "numeric", month: "short" }),
+      year: unit !== "year" && (!i || date.getFullYear() !== list[i - 1].getFullYear()) ? String(date.getFullYear()) : null,
+    }));
+  }
+  return [];
+}
+
+/** The dates below a chart whose plot ends at `base`, with a small mark at each. x(date) is its place. */
+const dateAxis = (t0, t1, x, base) => dateTicks(t0, t1).map(({ date, text, year }) => {
+  const at = x(date).toFixed(1);
+  return `<line class="tick-mark" x1="${at}" x2="${at}" y1="${base}" y2="${base + 4}"/>
+    <text class="axis" x="${at}" y="${base + 15}" text-anchor="middle">${esc(text)}</text>${year ? `
+    <text class="axis year" x="${at}" y="${base + 27}" text-anchor="middle">${year}</text>` : ""}`;
+}).join("");
+
 /** A number of a line chart: to one decimal, so that 87.5 kg does not read 88; thousands are shortened. */
 const exact = (v) => (v < 1000 ? String(Math.round(v * 10) / 10) : compact(v));
 
@@ -49,9 +85,9 @@ const exact = (v) => (v < 1000 ? String(Math.round(v * 10) / 10) : compact(v));
  * A line over time with a light area wash, an end dot labeled with the last value, and a
  * tappable point per value. points: [{date, value, tip}], oldest first.
  */
-export function lineChart(points, { height = 150, unit = "kg", from = null } = {}) {
+export function lineChart(points, { height = 162, unit = "kg", from = null } = {}) {
   if (points.length < 2) return `<div class="empty small">Not enough data in this range</div>`;
-  const left = 34, right = 40, top = 10, bottom = 22;
+  const left = 34, right = 40, top = 10, bottom = 34;
   const vals = points.map((p) => p.value);
   let lo = Math.min(...vals), hi = Math.max(...vals);
   const pad = (hi - lo) * 0.12 || Math.max(2, hi * 0.05);
@@ -67,7 +103,6 @@ export function lineChart(points, { height = 150, unit = "kg", from = null } = {
     <text class="axis" x="${left - 6}" y="${y(v) + 3.5}" text-anchor="end">${exact(v)}</text>`).join("");
   const end = points.at(-1);
   const hits = points.map((p) => `<circle class="hit" cx="${x(p.date)}" cy="${y(p.value)}" r="10" ${marks(p.tip)}/>`).join("");
-  const fmt = (d) => fmtDate(d, { month: "short", year: "2-digit" });
   return boxed(`
     <svg class="chart" viewBox="0 0 ${W} ${height}" role="img" aria-label="Line chart, last value ${Math.round(end.value)} ${unit}">
       ${grid}
@@ -76,8 +111,7 @@ export function lineChart(points, { height = 150, unit = "kg", from = null } = {
       ${points.filter((p) => p.isNew).map((p) => `<circle class="best" cx="${x(p.date)}" cy="${y(p.value)}" r="4.5"/>`).join("")}
       ${end.isNew ? "" : `<circle class="dot" cx="${x(end.date)}" cy="${y(end.value)}" r="4"/>`}
       <text class="label" x="${x(end.date) + 8}" y="${y(end.value) + 4}">${exact(end.value)}</text>
-      <text class="axis" x="${left}" y="${height - 6}">${fmt(new Date(t0))}</text>
-      <text class="axis" x="${W - right}" y="${height - 6}" text-anchor="end">${fmt(end.date)}</text>
+      ${dateAxis(t0, t1, x, base)}
       ${hits}
     </svg>`, end.tip);
 }
@@ -87,9 +121,9 @@ export function lineChart(points, { height = 150, unit = "kg", from = null } = {
  * them a light tint for each bulk or cut phase. points: [{date, kg, trend, tip}], oldest first;
  * phases: [{from, to, phase}] with dates.
  */
-export function weightChart(points, phases, { height = 160, from = null } = {}) {
+export function weightChart(points, phases, { height = 172, from = null } = {}) {
   if (points.length < 2) return `<div class="empty small">Not enough data in this range</div>`;
-  const left = 34, right = 40, top = 10, bottom = 22;
+  const left = 34, right = 40, top = 10, bottom = 34;
   const vals = points.flatMap((p) => [p.kg, p.trend]);
   let lo = Math.min(...vals), hi = Math.max(...vals);
   const pad = (hi - lo) * 0.12 || 1;
@@ -109,23 +143,20 @@ export function weightChart(points, phases, { height = 160, from = null } = {}) 
   const dots = points.map((p) => `<circle class="raw" cx="${x(p.date).toFixed(1)}" cy="${y(p.kg).toFixed(1)}" r="2.5"/>`).join("");
   const hits = points.map((p) => `<circle class="hit" cx="${x(p.date)}" cy="${y(p.kg)}" r="10" ${marks(p.tip)}/>`).join("");
   const end = points.at(-1);
-  const fmt = (d) => fmtDate(d, { month: "short", year: "2-digit" });
   return boxed(`
     <svg class="chart" viewBox="0 0 ${W} ${height}" role="img" aria-label="Bodyweight with trend, last trend ${end.trend.toFixed(1)} kg">
       ${bands}${grid}${dots}
       <path class="line" d="${line}"/>
       <circle class="dot" cx="${x(end.date)}" cy="${y(end.trend)}" r="4"/>
       <text class="label" x="${x(end.date) + 8}" y="${y(end.trend) + 4}">${end.trend.toFixed(1)}</text>
-      <text class="axis" x="${left}" y="${height - 6}">${fmt(new Date(t0))}</text>
-      <text class="axis" x="${W - right}" y="${height - 6}" text-anchor="end">${fmt(new Date(t1))}</text>
+      ${dateAxis(t0, t1, x, base)}
       ${hits}
     </svg>`, end.tip);
 }
 
 /**
  * Columns from one baseline, in groups with a gap between them and the group's name below. The last
- * column is the one still going on: it is lighter and stands on a band, which shows it also when it is
- * zero. A touched column is the darkest. bars: [{group, value, tip}], oldest first.
+ * column is the one still going on, and is lighter. bars: [{value, tip, group}].
  */
 export function barChart(bars, { height = 130 } = {}) {
   const left = 26, right = 6, top = 12, bottom = 20, gap = 6;
@@ -152,7 +183,7 @@ export function barChart(bars, { height = 130 } = {}) {
     const h = base - y(b.value);
     const r = Math.min(4, h / 2, bw / 2);
     const shape = h <= 0 ? "" : `<path class="${now ? "bar now" : "bar"}" d="M${x0},${base}V${base - h + r}q0,-${r} ${r},-${r}h${bw - 2 * r}q${r},0 ${r},${r}V${base}Z"/>`;
-    return `<g class="col">${now ? `<rect class="now-band" x="${x0 - 1}" y="${top}" width="${bw + 2}" height="${base - top}" rx="4"/>` : ""}${shape}
+    return `<g class="col">${shape}
       <rect class="hit" x="${x(i)}" y="${top}" width="${band}" height="${base - top}" ${marks(b.tip)}/></g>`;
   }).join("");
   return boxed(`<svg class="chart bars" viewBox="0 0 ${W} ${height}" role="img" aria-label="Column chart">${grid}${cols}${names}</svg>`, bars.at(-1).tip);

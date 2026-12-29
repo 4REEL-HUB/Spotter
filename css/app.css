@@ -169,6 +169,9 @@ nav.tabs svg { width: 24px; height: 24px; }
 .star.toggle:not(.on) { color: var(--muted); }
 .name-row { gap: 4px; }
 .ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* One line high: the equipment wraps to a second line, out of sight, when it does not fit (fitName in js/ui.js). */
+.fit-name { display: flex; flex-wrap: wrap; min-width: 0; height: 1lh; overflow: hidden; }
+.fit-name > * { flex: none; max-width: 100%; white-space: nowrap; }
 .section-title { margin: 22px 4px 6px; }
 
 .btn {
@@ -478,6 +481,8 @@ body:has(.sheet-bg, .dropdown-bg) { overflow: hidden; }
 .chart { width: 100%; display: block; margin: 8px 0 4px; overflow: visible; }
 .chart .grid { stroke: var(--line); stroke-width: 1; }
 .chart .axis { fill: var(--muted); font-size: 10px; }
+.chart .axis.year { font-weight: 700; }
+.chart .tick-mark { stroke: var(--muted); stroke-width: 1; opacity: 0.5; }
 .chart .label { fill: var(--text); font-size: 11px; font-weight: 700; }
 .chart .line { fill: none; stroke: var(--chart); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .chart .area { fill: color-mix(in srgb, var(--chart) 18%, transparent); }
@@ -485,7 +490,6 @@ body:has(.sheet-bg, .dropdown-bg) { overflow: hidden; }
 .chart .best { fill: var(--up); stroke: var(--surface); stroke-width: 1.5; }
 .chart .bar { fill: color-mix(in srgb, var(--chart) 72%, var(--surface)); }
 .chart .bar.now { fill: color-mix(in srgb, var(--chart) 42%, var(--surface)); }
-.chart .now-band { fill: color-mix(in srgb, var(--chart) 12%, var(--surface)); }
 .chart .col:has(.marked) .bar { fill: color-mix(in srgb, var(--chart) 82%, black); }
 .chart .hit { fill: transparent; }
 .chart { touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
@@ -520,7 +524,7 @@ body:has(.sheet-bg, .dropdown-bg) { overflow: hidden; }
 .hm-col { font-size: 12px; color: var(--muted); text-align: center; }
 .hm-col.now { font-weight: 750; color: var(--text); }
 .heatmap { position: relative; }
-.hm-now { position: absolute; inset: -4px -3px; border: 2px solid var(--text); border-radius: 7px; pointer-events: none; }
+.hm-now { position: absolute; inset: -4px -3px; border: 2px solid color-mix(in srgb, var(--muted) 45%, var(--surface)); border-radius: 7px; pointer-events: none; }
 .heatmap.days { margin-top: 14px; }
 /* The week by day has fewer and so wider cells, which keep the height of the others. */
 .heatmap.days .hm-cell { aspect-ratio: auto; height: 18px; }
@@ -569,19 +573,28 @@ details.more > summary { padding: 4px; font-weight: 650; font-size: 14px; color:
 .stats.three .stat span { display: block; line-height: 1.3; }
 .stats.three .stat i { font-style: normal; white-space: nowrap; }
 /* The letters are filled with a gradient three times as wide as the tile: their own color, with a bar of light
-   in the middle that is out of sight until it moves over them (shineAfterWorkout in js/views/today.js). */
+   in the middle that is out of sight. On the day of a workout it runs over them every 3 seconds. */
 .last-workout > * {
   --ink: var(--text); color: transparent; transform-origin: 0 50%;
   background: linear-gradient(115deg, var(--ink) 47%, var(--shine) 48.5% 51.5%, var(--ink) 53%) 100% 0 / 300% 100% no-repeat;
   -webkit-background-clip: text; background-clip: text;
 }
 .stats.three .last-workout > span { --ink: var(--muted); color: transparent; }
+.last-workout.shines > * { animation: shine 3s 0.85s infinite; }
+.last-workout.shines > span { animation-delay: 0.92s; }   /* the bar leans, so it reaches the lower line later */
+@keyframes shine {
+  0% { background-position: 100% 0; animation-timing-function: ease-in-out; }
+  25%, 100% { background-position: 0% 0; }
+}
+@media (prefers-reduced-motion: reduce) { .last-workout.shines > * { animation: none; } }
 .stats.two .stat b { font-size: 20px; margin: 2px 0; }
 
 /* History */
 .card.hist { display: block; color: inherit; text-decoration: none; }
 .hist-meta { margin: 2px 0 8px; }
 .hist-line { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; padding: 3px 0; border-top: 1px solid var(--line); }
+.plan-row > .pr-val { min-width: 0; }
+.hist-line > .num, .plan-row > .num { flex: none; white-space: nowrap; }
 .pr-badge {
   font-size: 12px; font-weight: 700; color: var(--accent-text); white-space: nowrap;
   background: color-mix(in srgb, var(--accent) 15%, transparent); padding: 3px 8px; border-radius: 999px;

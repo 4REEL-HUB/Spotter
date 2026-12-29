@@ -3,7 +3,7 @@
 
 import { state, freshSince, exercise, bodyweight, saveSessions, deleteSession } from "../state.js";
 import { working, volumeOf, bestSet, setCount, setE1rm, sessionBest } from "../history.js";
-import { actions, icon, ask, choose, esc, fmtDate, fmtKg, fmtLoad, onOther, plural, ordinal, toast, sprintSet, carrySet, RECORD_LABEL } from "../ui.js";
+import { actions, icon, ask, choose, esc, fmtDate, fmtKg, fmtLoad, onOther, fitName, plural, ordinal, toast, sprintSet, carrySet, RECORD_LABEL } from "../ui.js";
 import { isSprint, isCarry, byDistance, bodyOnly, blankSet } from "../library.js";
 import { SET_TYPES, SET_TYPE_LABEL, startFresh } from "../program.js";
 import { freshStartAfter } from "../goal.js";
@@ -47,7 +47,7 @@ export function historyView() {
       const ex = exercise(e.ex);
       const work = working(e.sets);
       const extra = work.some((x) => x.type === "drop") ? " + drop" : work.some((x) => x.type === "myo") ? " + myo" : "";
-      return `<div class="hist-line"><span class="ellipsis">${work.filter((x) => !x.type).length} × ${starMark(e.ex)} ${esc(ex?.name ?? e.ex)}${extra}</span>
+      return `<div class="hist-line">${fitName(ex?.name ?? e.ex, `${work.filter((x) => !x.type).length} × ${starMark(e.ex)} `, extra)}
         <span class="num muted">${esc(setText(ex && bestSet(work, ex, bodyweight()), ex))}</span></div>`;
     }).join("");
     parts.push(`
@@ -98,7 +98,7 @@ export function summaryView(id) {
   const work = s.exercises.flatMap((e) => working(e.sets));
   const prs = state.records.get(id) ?? [];
   const unit = (r) => `${Math.round(r.value).toLocaleString()} kg`;
-  const lines = prs.map((r) => `<div class="plan-row"><b class="pr-val">${esc(exercise(r.ex)?.name ?? r.ex)}</b><span class="num">${RECORD_LABEL[r.kind]} ${unit(r)}</span></div>`).join("");
+  const lines = prs.map((r) => `<div class="plan-row"><b class="pr-val">${fitName(exercise(r.ex)?.name ?? r.ex)}</b><span class="num">${RECORD_LABEL[r.kind]} ${unit(r)}</span></div>`).join("");
   return {
     title: "Workout done",
     body: `
