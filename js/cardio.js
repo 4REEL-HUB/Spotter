@@ -20,10 +20,9 @@ export function mixedList({ exercises, cardio = [] }) {
 /** The minutes of cardio of a logged session. */
 export const sessionCardio = (s) => (s.cardio ?? []).reduce((n, c) => n + c.min, 0);
 
-/** The minutes of cardio at which the heatmaps go a shade darker, for a day and for a week. A week is full
- *  at the 150 minutes that the World Health Organization advises at least. */
+/** The minutes of cardio at which the heatmaps go a shade darker, for a day and for a week. */
 export const DAY_STEPS = [1, 20, 40, 60];
-export const WEEK_STEPS = [1, 50, 100, 150];
+export const WEEK_STEPS = [1, 40, 80, 120];
 
 /** The minutes of cardio of the sessions in the last `days` days. */
 export const cardioWithin = (sessions, today, days) => sessions

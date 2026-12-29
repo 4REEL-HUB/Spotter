@@ -4,10 +4,12 @@
 import { state, pattern } from "../state.js";
 import { actions, esc, ago, cap, searchField } from "../ui.js";
 import { starMark } from "./star.js";
+import { CARDIO } from "../cardio.js";
 
 let current = null;
 
-/** opts: {title, movement: whose exercises are listed first, exclude: ids, pick(id)} */
+/** opts: {title, movement: whose exercises are listed first, exclude: ids, pick(id), and to offer cardio as
+ *  well: cardio: its kinds, pickCardio(kind)} */
 export function openSheet(opts) {
   current = { query: "", y: scrollY, ...opts };
 }
@@ -58,7 +60,11 @@ function listHtml() {
       sections.push([muscle, all.filter((e) => e.muscle === muscle && !same.includes(e))]);
     }
   }
-  return sections.filter(([, list]) => list.length).map(([title, list]) => `
+  const cardio = (current.cardio ?? []).filter((kind) => !q || "cardio".includes(q) || CARDIO[kind].toLowerCase().includes(q));
+  return (cardio.length ? `
+    <div class="eyebrow section-title">Cardio</div>
+    <div class="list">${cardio.map((kind) => `<button data-action="sheet-cardio" data-kind="${kind}"><div class="grow"><div class="title">${CARDIO[kind]}</div>
+      <div class="small muted">Cardio · by the clock</div></div></button>`).join("")}</div>` : "") + sections.filter(([, list]) => list.length).map(([title, list]) => `
     <div class="eyebrow section-title">${esc(title)}</div>
     <div class="list">${list.map(row).join("")}</div>`).join("") || `<div class="empty">No exercises found</div>`;
 }
@@ -74,6 +80,7 @@ function row(e) {
 
 actions["sheet-close"] = () => closeSheet();
 actions["sheet-pick"] = ({ id }) => current.pick(id);
+actions["sheet-cardio"] = ({ kind }) => current.pickCardio(kind);
 actions["sheet-search"] = (_, el) => {
   current.query = el.value;
   const list = document.getElementById("sheet-list");

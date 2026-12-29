@@ -192,6 +192,7 @@ check("clean: text fields get defaults", [hostile.name, hostile.durationMin], ["
 const prog = cleanProgram({ version: 2, split: "ppl", custom: [{ id: "t-1", name: "<b>", slots: [{ id: "s1", ex: "dip", sets: 99 }, { id: "s2", ex: "<x>" }] }, { id: "<x>", slots: [] }],
   extra: [{ id: "custom-a", name: "A", muscle: "<script>", load: "add" }], exercises: { "bench-press-barbell": { reps: [4, 6], rir: "x", increment: 2.5, restSec: "y" } } });
 check("clean: program templates keep only valid ids", prog.custom, [{ id: "t-1", name: "<b>", slots: [{ id: "s1", ex: "dip", sets: 10, superset: false, finisher: "" }] }]);
+check("clean: a template keeps its cardio, known kinds only", cleanProgram({ version: 3, custom: [{ id: "t-1", name: "Boxing", slots: [{ id: "a", cardio: "boxing" }, { id: "b", ex: "pull-up", sets: 2 }, { id: "c", cardio: "constructor", ex: null }] }] }).custom[0].slots.slice(0, 2).map((s) => s.cardio ?? s.ex), ["boxing", "pull-up"]);
 check("clean: extra exercises get fixed fields", prog.extra[0].muscle + prog.extra[0].load, "othernone");
 check("clean: exercise exceptions keep only valid values", prog.exercises, { "bench-press-barbell": { reps: [4, 6], increment: 2.5 } });
 

@@ -137,7 +137,7 @@ export function barChart(bars, { height = 130 } = {}) {
   const y = (v) => top + (1 - v / hi) * (height - top - bottom);
   const x = (i) => left + i * band + before[i] * gap;
   const base = height - bottom;
-  const grid = ticks(0, hi).map((v) => `
+  const grid = ticks(0, hi).filter(Number.isInteger).map((v) => `
     <line class="grid" x1="${left}" x2="${W - right}" y1="${y(v)}" y2="${y(v)}"/>
     <text class="axis" x="${left - 6}" y="${y(v) + 3.5}" text-anchor="end">${compact(v)}</text>`).join("");
   const groups = before.at(-1) + 1;

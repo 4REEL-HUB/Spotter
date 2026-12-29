@@ -6,7 +6,8 @@ import { muscleStats, muscleShares, setCount, working, weekStart } from "../hist
 import { MUSCLES, MINOR_MUSCLES } from "../library.js";
 import { esc, fmtDate, fmtKg, since } from "../ui.js";
 import { heatmap } from "../charts.js";
-import { sessionCardio, minutesOf, DAY_STEPS } from "../cardio.js";
+import { sessionCardio, cardioWithin, minutesOf, DAY_STEPS, WEEK_STEPS } from "../cardio.js";
+import { daysBetween } from "../progression.js";
 
 /** Weekly working sets at which the meter is full. Growth rises with weekly sets per muscle,
  *  and 10 or more sets outperform fewer (Schoenfeld, Ogborn & Krieger 2017). */
@@ -40,8 +41,29 @@ export function weekCard(now, last7 = false) {
     <section class="card" data-key="week">
       <div class="eyebrow">${last7 ? "Last 7 days" : "This week"}</div>
       ${heatmap(rows, { steps: [0.5, 2, 4, 6], columns: days.map((d) => fmtDate(d.date, { weekday: "short" })), name: "days", now: now7 })}
-      <div class="hm-legend small muted"><span>0</span><i class="hm-cell s1"></i><i class="hm-cell s2"></i><i class="hm-cell s3"></i><i class="hm-cell s4"></i><span>6+ sets or 60+ min</span></div>
+      <div class="hm-legend small muted"><span>0</span><i class="hm-cell s1"></i><i class="hm-cell s2"></i><i class="hm-cell s3"></i><i class="hm-cell s4"></i><span>6+ sets (or 0 - 60+ min)</span></div>
     </section>`;
+}
+
+/** "last today" or "last 3 d ago". */
+const lastText = (date, now) => `last ${daysBetween(date, now) === 0 ? "today" : `${since(date)} ago`}`;
+
+/** How a muscle, or cardio, stands by the days since it was trained, as [class, words]. */
+const statusOf = (days) => (days == null ? ["", "Not trained"] : days <= 1 ? ["fresh", "Recovering"] : days <= 6 ? ["ready", "Ready"] : ["due", "Due"]);
+const statusHtml = ([cls, words]) => `<span class="status ${cls}">${words}</span>`;
+
+/** The tile of cardio, among those of the muscles, in minutes. Its bar is full where the week is at its
+ *  darkest in the heatmap (see WEEK_STEPS). */
+function cardioTile(now) {
+  const min7 = cardioWithin(state.sessions, now, 7);
+  const last = state.sessions.findLast((s) => sessionCardio(s));
+  return `
+      <div class="muscle">
+        <div class="head"><span class="name">Cardio</span>${statusHtml(statusOf(last && daysBetween(new Date(last.start), now)))}</div>
+        <div class="meter"><div style="width:${Math.min(100, (min7 / WEEK_STEPS.at(-1)) * 100)}%"></div></div>
+        <div class="small num">${min7} min in 7 days</div>
+        <div class="small muted num">avg ${Math.round(cardioWithin(state.sessions, now, 28) / 4)}/wk${last ? ` · ${lastText(new Date(last.start), now)}` : ""}</div>
+      </div>`;
 }
 
 export function musclesView() {
@@ -50,21 +72,17 @@ export function musclesView() {
   const tile = (m) => {
     const s = stats.get(m);
     const sets7 = s?.sets7 ?? 0;
-    const status = !s ? ["", "Not trained"]
-      : s.daysSince <= 1 ? ["fresh", "Recovering"]
-      : s.daysSince <= 6 ? ["ready", "Ready"]
-      : ["due", "Due"];
     return `
       <div class="muscle">
-        <div class="head"><span class="name">${esc(m)}</span><span class="status ${status[0]}">${status[1]}</span></div>
+        <div class="head"><span class="name">${esc(m)}</span>${statusHtml(statusOf(s?.daysSince))}</div>
         <div class="meter"><div style="width:${Math.min(100, (sets7 / WEEKLY_SETS_GUIDE) * 100)}%"></div></div>
         <div class="small num">${fmtKg(sets7)} ${sets7 === 1 ? "set" : "sets"} in 7 days</div>
-        <div class="small muted num">avg ${((s?.sets28 ?? 0) / 4).toFixed(1)}/wk${s ? ` · last ${s.daysSince === 0 ? "today" : `${since(s.last)} ago`}` : ""}</div>
+        <div class="small muted num">avg ${((s?.sets28 ?? 0) / 4).toFixed(1)}/wk${s ? ` · ${lastText(s.last, now)}` : ""}</div>
       </div>`;
   };
   const body = `
     ${weekCard(now)}
-    <p class="small muted" style="margin:4px 4px 0">Secondary muscles count half. The bar fills at ${WEEKLY_SETS_GUIDE} sets.</p>
-    <div class="muscles">${[...MUSCLES, ...MINOR_MUSCLES].map(tile).join("")}</div>`;
+    <p class="small muted" style="margin:4px 4px 0">Secondary muscles count half. The bar fills at ${WEEKLY_SETS_GUIDE} sets, or at ${WEEK_STEPS.at(-1)} min of cardio.</p>
+    <div class="muscles">${[...MUSCLES, ...MINOR_MUSCLES].map(tile).join("")}${cardioTile(now)}</div>`;
   return { title: "Muscles", tab: "muscles", body };
 }

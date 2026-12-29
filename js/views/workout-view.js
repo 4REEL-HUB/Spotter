@@ -55,7 +55,7 @@ export function workoutView() {
     ${cardioButtons()}
     ${free ? weekCard(new Date(), true) : ""}
     <div class="row text-actions" data-key="text-actions">
-      ${!list.length ? "" : template(a.template)?.custom
+      ${!items.length ? "" : template(a.template)?.custom
         ? `<button class="link" data-action="update-template">Update template</button>`
         : `<button class="link" data-action="save-template">Save as template</button>`}
       <span class="grow"></span>

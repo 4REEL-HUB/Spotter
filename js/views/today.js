@@ -4,16 +4,25 @@
 // the user's templates or their own version of a built-in day.
 
 import { state, exercise, saveProgram } from "../state.js";
-import { template, splits, activeSplit, rotation, dayPlan, ownTemplate, createTemplate, addTemplateSlot, replaceTemplateSlot,
+import { template, splits, activeSplit, rotation, dayPlan, ownTemplate, createTemplate, addTemplateSlot, addTemplateCardio, replaceTemplateSlot,
   forkDay, resetDay, slotLabel, FINISHERS, FINISHER_LABEL } from "../program.js";
 import { suggestedTemplateId, planFor, startWorkout } from "../workout.js";
 import { sessionsWithin } from "../history.js";
-import { cardioWithin } from "../cardio.js";
+import { CARDIO, cardioWithin, mixedList } from "../cardio.js";
 import { cardioButtons } from "./cardio.js";
 import { actions, ask, choose, esc, fmtKg, plural, since, modeBadge, icon, linkButton } from "../ui.js";
 import { toggleLink } from "../reorder.js";
 import { editor } from "./editor.js";
 import { starMark } from "./star.js";
+
+/** What a workout holds in words: "5 exercises · 17 sets", "2 exercises · 6 sets · cardio" or "Cardio". */
+function contents(t, sets = "sets") {
+  const n = t.slots.length;
+  if (!n && t.cardio?.length) return "Cardio";
+  return `${n} exercise${n === 1 ? "" : "s"} · ${t.slots.reduce((sum, s) => sum + s.sets, 0)} ${sets}${t.cardio?.length ? " · cardio" : ""}`;
+}
+/** The exercises of a workout, each given as a part of the page, with its cardio in between. */
+const inOrder = (t, exercises, cardio) => mixedList({ exercises, cardio: t.cardio }).map(({ e, c }) => (e == null ? cardio(CARDIO[t.cardio[c].kind]) : exercises[e]));
 
 export function today() {
   const suggested = suggestedTemplateId();
@@ -24,7 +33,7 @@ export function today() {
   const perWeek = sessionsWithin(state.sessions, new Date(), 28) / 4;
   const split = activeSplit();
 
-  const rows = dayPlan(t).map(({ slot, id, rotated }) => {
+  const rows = inOrder(t, dayPlan(t).map(({ slot, id, rotated }) => {
     const plan = planFor(id, slot.sets);
     const first = plan.sets[0];
     const load = first.dist ? `${first.dist} m` : first.kg == null ? "choose" : `${fmtKg(first.kg)} kg`;
@@ -34,15 +43,18 @@ export function today() {
         <div class="target num">${load}<div class="small muted">${first.dist ? plural(slot.sets, "sprint") : `${slot.sets} × ${first.reps}`}${slot.finisher ? ` + ${slot.finisher === "drop" ? "drop" : "myo"}` : ""}</div></div>
         <div>${modeBadge(plan.mode)}</div>
       </div>`;
-  }).join("");
+  }), (name) => `
+      <div class="plan-row">
+        <div class="grow"><div class="eyebrow">Cardio</div><div class="ellipsis">${name}</div></div>
+      </div>`).join("");
 
   const panel = (id) => {
     const x = template(id);
-    const names = dayPlan(x).slice(0, 4).map(({ id: ex }) => esc(exercise(ex).name.replace(/ \(.*\)$/, "")));
+    const names = inOrder(x, dayPlan(x).map(({ id: ex }) => esc(exercise(ex).name.replace(/ \(.*\)$/, ""))), (name) => name).slice(0, 4);
     return `
       <button class="panel" data-action="panel" data-id="${id}">
         <div class="row" style="gap:6px"><b class="grow ellipsis">${esc(x.name)}</b>${id === suggested ? `<span class="next-badge">Next</span>` : ""}</div>
-        <div class="small muted">${x.slots.length} exercises · ${x.slots.reduce((n, s) => n + s.sets, 0)} sets</div>
+        <div class="small muted">${contents(x)}</div>
         <div class="small panel-list">${names.join("<br>") || "No exercises yet"}</div>
       </button>`;
   };
@@ -66,7 +78,7 @@ export function today() {
         <div class="grow">
           <div class="eyebrow">${t.id === suggested ? "Next up" : "Chosen workout"}</div>
           <h2>${esc(t.name)}</h2>
-          <div class="small muted">${t.slots.length} exercises · ${t.slots.reduce((n, s) => n + s.sets, 0)} working sets</div>
+          <div class="small muted">${contents(t, "working sets")}</div>
         </div>
         <span class="small link-text">${state.ui.showPlan ? "Close" : "View"}</span>
       </button>
@@ -77,7 +89,7 @@ export function today() {
       </div></div>
     </section>
     ${state.active ? "" : `
-    <section class="card">
+    <section class="card empty-start">
       <h2>Empty workout</h2>
       <div class="small muted">Add exercises as you go</div>
       <button class="btn primary block" style="margin-top:12px" data-action="start-empty">Start empty workout</button>
@@ -161,6 +173,7 @@ export function templateView(id) {
       sets: (slot) => slot.sets,
       step: (slot, d) => { slot.sets = Math.min(10, Math.max(1, slot.sets + d)); },
       add: addTemplateSlot,
+      addCardio: addTemplateCardio,
       replace: replaceTemplateSlot,
       option: (slot, i) => `<button class="chip small ${slot.finisher ? "on" : ""}" data-action="tpl-finisher" data-id="${id}" data-i="${i}">${FINISHER_LABEL[slot.finisher ?? ""]}</button>`,
       between: (slot, i) => linkButton(slot.superset, `data-action="tpl-superset" data-id="${id}" data-i="${i}"`),

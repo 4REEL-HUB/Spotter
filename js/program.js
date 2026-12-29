@@ -19,6 +19,7 @@ import { exerciseSeries, stalled, runWeeks, muscleStats } from "./history.js";
 import { MUSCLES, MINOR_MUSCLES } from "./library.js";
 import { daysBetween, RETURN_AFTER_DAYS } from "./progression.js";
 import { WEIGHTED } from "./strong.js";
+import { CARDIO } from "./cardio.js";
 
 /** The favorites until the user stars exercises of their own: squat, bench press and deadlift. */
 export const DEFAULT_FAVORITES = ["squat-barbell", "bench-press-barbell", "deadlift-barbell"];
@@ -158,6 +159,8 @@ export function migrateProgram(p) {
 }
 
 const ID = /^[\w.:-]{1,80}$/;
+/** Whether a stored slot of a template is cardio: it holds a kind of cardio in place of an exercise. */
+const isCardio = (s) => typeof s.cardio === "string" && Object.hasOwn(CARDIO, s.cardio);
 const finisher = (v) => (v === "drop" || v === "myo" ? v : "");
 
 /** A program from outside the app, such as a backup file, in the current form with every
@@ -174,7 +177,7 @@ export function cleanProgram(raw) {
     version: 3, split: typeof p.split === "string" ? p.split : "full-body",
     custom: (p.custom ?? []).filter((t) => ID.test(t?.id) && Array.isArray(t.slots)).map((t) => ({
       id: t.id, name: name(t.name), ...(t.fork ? { fork: true } : {}),
-      slots: t.slots.filter((s) => ID.test(s?.id) && ID.test(s.ex)).map((s) => ({ id: s.id, ex: s.ex, sets: Math.min(10, Math.max(1, Math.round(Number(s.sets)) || 3)),
+      slots: t.slots.filter((s) => ID.test(s?.id) && (isCardio(s) || ID.test(s.ex))).map((s) => (isCardio(s) ? { id: s.id, cardio: s.cardio } : { id: s.id, ex: s.ex, sets: Math.min(10, Math.max(1, Math.round(Number(s.sets)) || 3)),
         superset: Boolean(s.superset), finisher: finisher(s.finisher),
         ...(typeof s.name === "string" ? { name: s.name.slice(0, 40) } : {}) })),
     })),
@@ -199,11 +202,14 @@ export const activeSplit = () => splits().find((s) => s.id === state.program.spl
 export const rotation = () => activeSplit().days.map((d) => d.ref ?? d.id);
 
 /** A built-in day, the user's edited version of one, or one of their templates, as {id, name,
- *  custom, fork, slots}. */
+ *  custom, fork, slots}. `slots` holds the exercises, and `cardio` of an own template its cardio as
+ *  {kind, at}, where `at` is the number of exercises before it. */
 export function template(id) {
   const own = state.program.custom.find((t) => t.id === id);
   if (own) {
-    return { id, name: own.name, custom: true, fork: Boolean(own.fork), slots: own.slots.filter((s) => exercise(s.ex)).map((s) => ({
+    const known = own.slots.filter((s) => isCardio(s) || exercise(s.ex));
+    const cardio = known.flatMap((s, i) => (isCardio(s) ? [{ kind: s.cardio, at: known.slice(0, i).filter((x) => !isCardio(x)).length }] : []));
+    return { id, name: own.name, custom: true, fork: Boolean(own.fork), cardio, slots: own.slots.filter((s) => exercise(s.ex)).map((s) => ({
       id: s.id, name: s.name ?? null, pattern: exercise(s.ex).pattern, prefer: [s.ex], sets: s.sets, superset: Boolean(s.superset),
       finisher: s.finisher ?? "" })) };
   }
@@ -396,10 +402,15 @@ export const ownTemplate = (id) => state.program.custom.find((t) => t.id === id)
 export function addTemplateSlot(t, ex, sets = 3) {
   t.slots.push({ id: newId(t.id), ex, sets });
 }
-/** Replace a template's exercises by [{ex, sets, superset, finisher, slot}]. An exercise that stays in its
+/** Add a kind of cardio to a template. */
+export function addTemplateCardio(t, kind) {
+  t.slots.push({ id: newId(t.id), cardio: kind });
+}
+/** Replace a template's exercises by [{ex, sets, superset, finisher, slot}], or {cardio} for cardio. An exercise that stays in its
  *  slot keeps the slot's id, and with it the slot's history. */
 export function setTemplateSlots(t, items) {
   t.slots = items.map((x) => {
+    if (x.cardio) return { id: newId(t.id), cardio: x.cardio };
     const same = t.slots.find((s) => s.id === x.slot && s.ex === x.ex);
     return { id: same?.id ?? newId(t.id), ex: x.ex, sets: x.sets, superset: Boolean(x.superset), finisher: x.finisher ?? "" };
   });

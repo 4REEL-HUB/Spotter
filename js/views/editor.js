@@ -5,6 +5,7 @@
 //   sets(x)                the number of working sets of an exercise
 //   step(x, d)             gives an exercise one working set more (d = 1) or fewer (d = -1)
 //   add(item, ex)          puts exercise `ex` at the end
+//   addCardio(item, kind)  optional: puts cardio at the end; such an item of the list has its kind in `cardio`
 //   replace(item, i, ex)   puts exercise `ex` in place i
 // A page can add its own parts as HTML: `fields` below the name, option(x, i) next to the number of
 // sets, rows(x, i) below an exercise, and between(x, i) after every exercise but the last. With a
@@ -15,13 +16,14 @@ import { actions, ask, esc, icon, plural } from "../ui.js";
 import { moveLinked, removeLinked } from "../reorder.js";
 import { openSheet, openSwap, closeSheet } from "./sheet.js";
 import { starMark } from "./star.js";
+import { CARDIO } from "../cardio.js";
 
 /** What the editor on the screen edits. */
 let doc = null;
 
 export function editor(d) {
   doc = d;
-  const cards = d.list.map((x, i) => card(x, i) + (d.between && i < d.list.length - 1 ? d.between(x, i) : "")).join("");
+  const cards = d.list.map((x, i) => card(x, i) + (d.between && i < d.list.length - 1 && !x.cardio && !d.list[i + 1].cardio ? d.between(x, i) : "")).join("");
   return `
     <div class="field-label">Name</div>
     <input class="search" value="${esc(d.name)}" data-change="ed-name">
@@ -31,7 +33,20 @@ export function editor(d) {
     <button class="btn block ${cards ? "" : "primary"}" data-action="ed-add">+ Add exercise</button>`;
 }
 
-const card = (x, i) => `
+/** Cardio in the list: its name, to move or remove. */
+const cardioItem = (x, i) => `
+  <section class="ex-card">
+    <div class="ex-head ed-head">
+      <div class="row">
+        <button class="grip" data-drag=".ex-card" data-drag-action="ed-move" aria-label="Drag to reorder">${icon.grip}</button>
+        <div class="name grow">${CARDIO[x.cardio]}</div>
+        <button class="icon-btn" data-action="ed-remove" data-i="${i}" aria-label="Remove">✕</button>
+      </div>
+      <div class="small muted">Cardio · by the clock</div>
+    </div>
+  </section>`;
+
+const card = (x, i) => (x.cardio ? cardioItem(x, i) : `
   <section class="ex-card ${x.superset || doc.list[i - 1]?.superset ? "superset" : ""}">
     <div class="ex-head ed-head">
       <div class="row">
@@ -50,7 +65,7 @@ const card = (x, i) => `
       </div>
     </div>
     ${doc.rows?.(x, i) ?? ""}
-  </section>`;
+  </section>`);
 
 const inList = () => doc.list.map((x) => x.ex);
 
@@ -64,4 +79,8 @@ actions["ed-swap"] = ({ i }) => openSwap(doc.list[+i].ex, inList(), (ex) => doc.
 actions["ed-add"] = () => openSheet({
   title: "Add exercise", exclude: inList(),
   pick: async (ex) => { await doc.edit((item) => doc.add(item, ex)); closeSheet(); },
+  ...(doc.addCardio ? {
+    cardio: Object.keys(CARDIO).filter((kind) => !doc.list.some((x) => x.cardio === kind)),
+    pickCardio: async (kind) => { await doc.edit((item) => doc.addCardio(item, kind)); closeSheet(); },
+  } : {}),
 });

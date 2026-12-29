@@ -76,7 +76,7 @@ export function progressView() {
         const v = cardio.slice(-12)[i];
         return { value: v, tip: `Cardio, week of ${weekLabel(w)}: ${v} min` };
       }) }])}
-      <div class="hm-legend small muted"><span>0</span><i class="hm-cell s1"></i><i class="hm-cell s2"></i><i class="hm-cell s3"></i><i class="hm-cell s4"></i><span>10+ sets (or 0 - 2.5h+)</span></div>
+      <div class="hm-legend small muted"><span>0</span><i class="hm-cell s1"></i><i class="hm-cell s2"></i><i class="hm-cell s3"></i><i class="hm-cell s4"></i><span>10+ sets (or 0 - 120+ min)</span></div>
     </section>
 
     <section class="card">

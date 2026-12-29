@@ -65,6 +65,9 @@ export async function startWorkout(templateId) {
     exercises: t ? dayPlan(t).map(({ slot, id, rotated }) => ({ ...entryFor(id, slot), ...(rotated ? { rotated } : {}) })) : [],
     rest: null,
   };
+  // The clocks of the template's cardio stand at zero until they are started.
+  const now = Date.now();
+  if (t?.cardio?.length) state.active.cardio = t.cardio.map(({ kind, at }, i) => ({ id: now + i, kind, start: now, end: now, at }));
   state.active.focus = firstOpen();
   await saveActive();
 }
@@ -276,14 +279,19 @@ async function storeSupersets() {
   await saveProgram();
 }
 
-const templateItems = () => state.active.exercises.map((x) => ({
-  ex: x.ex, sets: workingSets(x), superset: x.superset, finisher: x.finisher ?? "", slot: x.slot }));
+const templateItems = () => mixedList(state.active).map(({ e, c }) => {
+  if (e == null) return { cardio: state.active.cardio[c].kind };
+  const x = state.active.exercises[e];
+  return { ex: x.ex, sets: workingSets(x), superset: x.superset, finisher: x.finisher ?? "", slot: x.slot };
+});
+/** Give the exercises of the workout the slots of the template made from them. */
+const takeSlots = (own) => own.slots.filter((s) => s.ex).forEach((slot, i) => { state.active.exercises[i].slot = slot.id; });
 
 /** Save the current exercises as a new template and continue the workout as that template. */
 export async function saveAsTemplate(name) {
   const a = state.active;
   const id = createTemplate(name, templateItems());
-  ownTemplate(id).slots.forEach((slot, i) => { a.exercises[i].slot = slot.id; });
+  takeSlots(ownTemplate(id));
   Object.assign(a, { template: id, name });
   await saveProgram();
   await saveActive();
@@ -293,7 +301,7 @@ export async function saveAsTemplate(name) {
 export async function updateTemplate() {
   const own = ownTemplate(state.active.template);
   setTemplateSlots(own, templateItems());
-  own.slots.forEach((slot, i) => { state.active.exercises[i].slot = slot.id; });
+  takeSlots(own);
   await saveProgram();
   await saveActive();
 }

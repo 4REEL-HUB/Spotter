@@ -9,7 +9,9 @@ import { actions, fmtClock, icon } from "../ui.js";
 export const cardioButtons = () => `<div class="cardio-buttons" data-key="cardio-buttons">${Object.entries(CARDIO).map(([kind, label]) =>
   `<button class="btn" data-action="cardio-start" data-kind="${kind}">${label}</button>`).join("")}</div>`;
 
-const pauseLabel = (c) => (c.end ? "Continue" : "Pause");
+/** Whether a clock stands at zero, waiting for its start. */
+const waiting = (c) => c.end === c.start;
+const pauseLabel = (c) => (!c.end ? "Pause" : waiting(c) ? "Start" : "Continue");
 const clock = (c) => fmtClock(((c.end ?? Date.now()) - c.start) / 1000);
 
 /** The card of cardio i of the workout in progress, among those of the exercises. */
@@ -28,7 +30,7 @@ export function cardioCard(i) {
     <div class="row cardio-row">
       <input class="cardio-clock num" inputmode="decimal" enterkeyhint="done" autocomplete="off" aria-label="Time" value="${clock(c)}" data-cardio="${i}" data-change="cardio-time">
       <button class="btn small" data-action="cardio-reset" data-i="${i}">Reset</button>
-      <button class="btn small ${c.end ? "" : "primary"}" data-action="cardio-pause" data-i="${i}">${pauseLabel(c)}</button>
+      <button class="btn small ${c.end && !waiting(c) ? "" : "primary"}" data-action="cardio-pause" data-i="${i}">${pauseLabel(c)}</button>
     </div>
   </section>`;
 }
