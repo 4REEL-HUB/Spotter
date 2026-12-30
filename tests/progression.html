@@ -136,7 +136,6 @@ check("chart: opens with 3 months, or longer when that has no line", [[5, 80], [
   check("best in 3 months: more reps with the body only", at(body, [[200, [0, 13]], [20, [0, 6]], [0, [0, 8]]]), ["lift", 8]);
   check("best in 3 months: not when equal, lighter, or with nothing to compare", [at(lift, [[20, [100, 5]], [0, [100, 5]]]), at(lift, [[20, [100, 5]], [0, [90, 5]]]), at(lift, [[200, [80, 5]], [0, [100, 5]]])], [null, null, null]);
 }
-check("records: the most reps of a workout", records([[5, 4, 4], [5, 5, 5], [8]].map((l, i) => ({ date: new Date(2026, 0, 1 + i), sets: l.map((reps) => ({ kg: 100, reps })) })), { load: "none" }, 80).totalReps.value, 15);
 {
   const lib = { pull: { body: 0.95, load: "add" }, help: { body: 0.95, load: "subtract" }, lunge: { body: 0.85, load: "none" }, bench: { load: "none" } };
   const s = (start, ex, kg, more = {}) => ({ start, exercises: [{ ex, sets: [{ kg, reps: 10, ...more }] }] });

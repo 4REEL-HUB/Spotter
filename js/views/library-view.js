@@ -100,7 +100,7 @@ function trackCards(entries, e) {
   const from = rangeStart(range);
   const chosen = graphOf(e.id), metric = chosen === "lift" ? null : GRAPHS[chosen];
   const points = (metric ? metricPoints(entries, e, metric.value, metric.sum) : sessions).filter((p) => !from || p.date >= from)
-    .map((p) => ({ ...p, tip: `${day(p.date)}${p.isNew && !p.start ? ", new best" : ""}: ${metric ? `${Math.round(p.value).toLocaleString()} ${metric.unit ?? "kg"}` : `${lift(p.value)}${timesReps(p.set, measure)}`}` }));
+    .map((p) => ({ ...p, tip: `${day(p.date)}${p.isNew && !p.start ? ", new best" : ""}: ${metric ? `${Math.round(p.value).toLocaleString()} kg` : `${lift(p.value)}${timesReps(p.set, measure)}`}` }));
   return `
     <section class="card best-card">
       <div class="eyebrow">${{ ...LIFT_LABEL, sprints: "Most sprints" }[measure]}${freshSince(e.id) ? " since your fresh start" : ""}</div>
@@ -123,7 +123,6 @@ const GRAPHS = {
   e1rm: { label: "Est. 1RM", value: (sets, e) => sessionBest(sets, e, bodyweight()).e1rm },
   bestSet: { label: "Highest set volume", value: (sets, e) => sessionBest(sets, e, bodyweight()).volume },
   workout: { label: "Highest workout volume", value: (sets) => volumeOf(sets) },
-  totalReps: { label: "Total reps across sets", unit: "reps", value: (sets) => sets.reduce((a, s) => a + s.reps, 0) },
   total: { label: "Cumulative volume", value: (sets) => volumeOf(sets), sum: true },
 };
 
@@ -184,14 +183,13 @@ function recordsCard(entries, e) {
   const both = (s) => (s.kg ? `${s.reps} × ${fmtLoad(s.kg, e)} kg` : reps(s));
   const row = (title, kind, value, setText, graph = kind) => (spans[2][1][kind].value > 0 ? `
       <button class="records-row ${graphOf(e.id) === graph ? "on" : ""}" data-action="ex-graph" data-id="${e.id}" data-v="${graph}" aria-pressed="${graphOf(e.id) === graph}"><div class="records-title">${title}</div>
-        <div class="records-cols">${spans.map(([label, r]) => `<div><span>${label}</span><b class="num">${r ? `${value(r[kind].value)} ${GRAPHS[kind]?.unit ?? "kg"}` : "–"}</b>${r ? `<span>${setText(r[kind].set ?? r[kind].sets)}</span><span>${when(r[kind].date)}</span>` : ""}</div>`).join("")}</div></button>` : "");
+        <div class="records-cols">${spans.map(([label, r]) => `<div><span>${label}</span><b class="num">${r ? `${value(r[kind].value)} kg` : "–"}</b>${r ? `<span>${setText(r[kind].set ?? r[kind].sets)}</span><span>${when(r[kind].date)}</span>` : ""}</div>`).join("")}</div></button>` : "");
   const bw = e.load === "add" ? " (with bodyweight)" : e.load === "subtract" ? " (bodyweight minus assistance)" : "";
   const rows = [
     e.load === "subtract" ? "" : row("Heaviest lift", "heaviest", (v) => fmtLoad(v, e), reps, "lift"),
     row(`Est. 1RM${bw}`, "e1rm", (v) => fmtKg(Math.round(v)), both),
     row("Highest set volume", "bestSet", (v) => Math.round(v).toLocaleString(), both),
     row("Highest workout volume", "workout", (v) => Math.round(v).toLocaleString(), (sets) => plural(sets.length, "set")),
-    row("Total reps across sets", "totalReps", String, (sets) => plural(sets.length, "set")),
   ].join("");
   const total = entries.reduce((v, x) => v + volumeOf(x.sets), 0);
   return `

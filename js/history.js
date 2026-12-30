@@ -124,16 +124,14 @@ export function exerciseSeries(entries, ex, bodyweight) {
 
 /**
  * Records of an exercise: the best estimated one-rep max, the heaviest weight, the set with the
- * most volume, the workouts with the most volume and the most reps of the exercise, and per rep count r from 1 to 12 the heaviest weight lifted for at least r reps.
+ * most volume, the workout with the most volume of the exercise, and per rep count r from 1 to 12 the heaviest weight lifted for at least r reps.
  * Each record holds the date it was set. The heaviest weight is with the most reps it was lifted for.
  */
 export function records(entries, ex, bodyweight) {
-  const out = { e1rm: null, heaviest: null, bestSet: null, workout: null, totalReps: null, reps: new Map() };
+  const out = { e1rm: null, heaviest: null, bestSet: null, workout: null, reps: new Map() };
   const better = (cur, value) => !cur || value > cur.value;
   for (const { date, sets } of entries) {
     if (better(out.workout, volumeOf(sets))) out.workout = { value: volumeOf(sets), sets, date };
-    const count = sets.reduce((a, s) => a + s.reps, 0);
-    if (better(out.totalReps, count)) out.totalReps = { value: count, sets, date };
     for (const s of sets) {
       const est = setE1rm(s, ex, bodyweight);
       if (better(out.e1rm, est)) out.e1rm = { value: est, set: s, date };
