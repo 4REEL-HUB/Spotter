@@ -16,14 +16,19 @@ const shares = (text) => (text ? text.split("|").map((m) => [m.split(":")[0], Nu
  *  (`{steps, images}`, built by tools/build_cues.py). Patterns in one `group` can stand in
  *  for each other in a slot. `secondary` lists the muscles a pattern trains indirectly, as
  *  muscle:share, where the share is the fraction of a set that counts for that muscle (0.5 when
- *  left out). An exercise can have more of them in `also`, such as the grip of a pull-up. */
+ *  left out). An exercise can have more of them in `also`, such as the grip of a pull-up.
+ *
+ *  `body` is the part of the bodyweight that an exercise lifts, for its volume (a percentage in the CSV). It is an
+ *  estimate from the parts that move: head, trunk and arms are about 68% of the body, the thighs 20%, the lower legs
+ *  and feet 12% (Winter, Biomechanics and Motor Control of Human Movement), and the hands of a push-up carry about
+ *  64% (Ebben et al. 2011). It is 0 where the body only stands, sits, lies or walks. */
 export async function loadLibrary() {
   const [exercises, patterns, splits, cues] = await Promise.all([
     readCsv("exercises.csv"), readCsv("patterns.csv"), fetch(dataUrl("splits.json")).then((r) => r.json()),
     fetch(dataUrl("cues.json")).then((r) => r.json())]);
   return {
     cues: new Map(Object.entries(cues)),
-    exercises: new Map(exercises.map((e) => [e.id, { ...e, increment: Number(e.increment), also: shares(e.also) }])),
+    exercises: new Map(exercises.map((e) => [e.id, { ...e, increment: Number(e.increment), also: shares(e.also), body: Number(e.body ?? 0) / 100 }])),
     patterns: new Map(patterns.map((p) => [p.pattern, {
       ...p, group: p.group || p.pattern,
       secondary: shares(p.secondary),

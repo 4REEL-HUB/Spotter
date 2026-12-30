@@ -131,15 +131,18 @@ export const linkButton = (on, data, key = "") => `<div class="link-btn" ${key ?
 
 /**
  * An in-app dialog in place of confirm() and prompt(), which some embedded pages block.
- * Resolves to true or false, or with `text` given, to the entered text or null.
+ * Resolves to true or false, or with `text` given, to the entered text or null. With `field` given, as
+ * {label, unit, value, placeholder}, it has a number to fill in, and resolves to what is entered (or "") or null.
  */
-export function ask(message, { ok = "OK", danger = false, text = null } = {}) {
+export function ask(message, { ok = "OK", danger = false, text = null, field = null } = {}) {
   return new Promise((resolve) => {
     const bg = document.createElement("div");
     bg.className = "sheet-bg center";
     bg.innerHTML = `
       <div class="dialog" role="dialog" aria-modal="true">
         <p>${esc(message)}</p>
+        ${field ? `<label class="bw-row"><span class="grow small muted">${esc(field.label)}</span>
+          <input class="num" inputmode="decimal" placeholder="${esc(field.placeholder)}" value="${esc(field.value)}"><span class="small muted">${esc(field.unit)}</span></label>` : ""}
         ${text == null ? "" : `<textarea class="note" rows="3">${esc(text)}</textarea>`}
         <div class="row" style="justify-content:flex-end;margin-top:14px">
           <button class="btn small" data-answer="0">Cancel</button>
@@ -152,7 +155,7 @@ export function ask(message, { ok = "OK", danger = false, text = null } = {}) {
       event.stopPropagation();
       const yes = button?.dataset.answer === "1";
       bg.remove();
-      resolve(text == null ? yes : yes ? bg.querySelector("textarea").value : null);
+      resolve(field ? (yes ? bg.querySelector("input").value : null) : text == null ? yes : yes ? bg.querySelector("textarea").value : null);
     });
     overlay(bg);
     bg.querySelector("textarea")?.focus();

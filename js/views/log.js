@@ -81,7 +81,7 @@ function freshCard(s) {
   return `
       <section class="card fresh">
         <div class="eyebrow">Welcome back</div>
-        <p>You had been away from ${list.length === 1 ? "this one" : "these"} for a while. With a fresh start, new bests count from today. Your old records stay in your history.</p>
+        <p>With a fresh start, new bests count from today. Your old records stay in your history.</p>
         ${list.map(({ id, away, on }) => `<div class="tv-row"><div class="grow"><b>${esc(exercise(id).name)}</b><div class="small muted">${Math.round(away / 7)} weeks away</div></div>
           <button class="chip small ${on ? "on" : ""}" data-action="fresh" data-id="${id}" data-session="${on ? "" : esc(s.id)}">${on ? "Fresh start ✓" : "Start fresh"}</button></div>`).join("")}
         ${open.length > 1 ? `<button class="btn block" data-action="fresh-all" data-ids="${open.map((x) => x.id).join(" ")}" data-session="${esc(s.id)}">Start all of them fresh</button>` : ""}
@@ -209,7 +209,7 @@ function viewCard(e, prs) {
   // The bests of this workout in plain text, and those that are records as pills below them.
   const stats = [
     ...(best ? [["e1rm", "Best 1RM", `${Math.round(best.e1rm)} kg`], ["volume", "Set volume", `${Math.round(best.volume).toLocaleString()} kg`]] : []),
-    ...mine.filter((r) => r.kind === "weight" || !best).map((r) => [r.kind, RECORD_LABEL[r.kind], `${fmtKg(r.value)} kg`]),
+    ...mine.filter((r) => r.kind === "weight" || !best).map((r) => [r.kind, RECORD_LABEL[r.kind], r.kind === "weight" ? `${fmtKg(r.value)} kg` : `${Math.round(r.value).toLocaleString()} kg`]),
   ];
   const plain = stats.filter(([kind]) => !isPr(kind)).map(([, label, value]) => `<span>${label} <b class="num">${value}</b></span>`).join("");
   const pills = stats.filter(([kind]) => isPr(kind)).map(([, label, value]) => `<span class="pr-badge num">${label} ${value} PR</span>`).join("");

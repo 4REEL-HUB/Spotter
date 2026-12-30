@@ -162,7 +162,7 @@ function estimates(id, entries, e) {
   if (!hasLoads(entries, e)) return "";
   return `
     <details class="more"><summary>Estimates and calculator</summary>
-      <p class="small muted" style="margin:0 4px 10px">Your one-rep max (1RM) is the most you could lift once. Spotter estimates it from sets with more reps.</p>
+      <p class="small muted" style="margin:0 4px 10px">One-rep max (1RM): the most you could lift once, estimated from your sets.</p>
       ${calculatorCard(id, entries, e)}${chartCard(entries, e)}${repTable(entries, e)}
     </details>`;
 }
@@ -197,7 +197,8 @@ function recordsCard(entries, e) {
   return `
     ${rows ? `<div class="records">${rows}</div>` : ""}
     <div class="stats two"><div class="stat"><span>Sessions</span><b>${entries.length}</b><span>since ${fmtDate(entries[0].date, { month: "short", year: "numeric" })}</span></div>${total ? `
-      <button class="stat ${graphOf(e.id) === "total" ? "on" : ""}" data-action="ex-graph" data-id="${e.id}" data-v="total" aria-pressed="${graphOf(e.id) === "total"}"><span>Cumulative volume</span><b>${Math.round(total).toLocaleString()} kg</b></button>` : ""}</div>`;
+      <button class="stat ${graphOf(e.id) === "total" ? "on" : ""}" data-action="ex-graph" data-id="${e.id}" data-v="total" aria-pressed="${graphOf(e.id) === "total"}"><span>Cumulative volume</span><b>${Math.round(total).toLocaleString()} kg</b></button>` : ""}</div>
+    ${e.body && total ? `<p class="small muted section-note">Volume: ${Math.round(e.body * 100)}% bodyweight</p>` : ""}`;
 }
 
 /** The estimated one-rep max now (the best of the last session) and at the peak (the best ever). */
@@ -252,7 +253,7 @@ function calculatorCard(id, entries, e) {
   if (!e.increment) return "";
   const c = calcValues(id, entries);
   const chip = (mode, label) => `<button class="chip small ${c.mode === mode ? "on" : ""}" data-action="calc-mode" data-v="${mode}">${label}</button>`;
-  const bw = e.load === "add" ? " Weights are the added weight." : e.load === "subtract" ? " Weights are the assistance." : "";
+  const bw = e.load === "add" ? " Weight = added weight." : e.load === "subtract" ? " Weight = assistance." : "";
   return `
     <section class="card calc">
       <div class="eyebrow">Calculator</div>
@@ -263,7 +264,7 @@ function calculatorCard(id, entries, e) {
         <span class="small muted">${c.mode === "kg" ? "kg" : "reps"}</span>
       </label>
       <div id="calc-out">${calcResult(id)}</div>
-      <p class="small muted" style="margin:0">Reps to failure, from your estimated one-rep max in your last session (now) and your best ever (peak).${bw}</p>
+      <p class="small muted" style="margin:0">Reps to failure. Now: your last session. Peak: your best ever.${bw}</p>
     </section>`;
 }
 
@@ -303,9 +304,8 @@ function repTable(entries, e) {
   }).join("");
   return `
     <div class="eyebrow section-title">Rep records</div>
-    <p class="small muted" style="margin:0 4px 6px">Best is the heaviest weight you lifted for at least that many reps. Estimated is the maximum
-      for exactly that many reps to failure from your best estimated one-rep max of ${fmtKg(Math.round(r.e1rm.value * 2) / 2)} kg
-      (${r.e1rm.set.reps} × ${fmtKg(r.e1rm.set.kg)} kg, ${when(r.e1rm.date)}). Highlighted rows are where your best has reached the estimate.</p>
+    <p class="small muted" style="margin:0 4px 6px">Best: heaviest weight for at least that many reps. Estimated: your maximum, based on a 1RM of ${fmtKg(Math.round(r.e1rm.value * 2) / 2)} kg
+      (${r.e1rm.set.reps} × ${fmtKg(r.e1rm.set.kg)} kg, ${when(r.e1rm.date)}). Highlighted: best reached the estimate.</p>
     <div class="list rep-table">
       <div class="small muted"><span class="rep-n">Reps</span><span class="grow">Best</span><span>Estimated</span></div>
       ${rows}</div>`;
@@ -317,7 +317,7 @@ const sprintCard = (id) => `
       <div class="eyebrow">Training Settings</div>
       ${trainingRows("exercise", id, ["rest"])}
       ${freshRow(id)}
-      <p class="small muted" style="margin:8px 0 0">Every sprint counts as one set.</p>
+      <p class="small muted" style="margin:8px 0 0">1 sprint = 1 set</p>
     </section>`;
 
 /** A fresh start from the last workout, or back to the whole log. */
@@ -338,7 +338,7 @@ function targetsCard(id, e) {
   return `
     <section class="card">
       <div class="eyebrow">Training Settings</div>
-      <p class="small muted" style="margin:6px 0 2px">Values of ${CATEGORY_LABEL[exerciseCategory(id)]} in <a class="link-text" href="#setup">Settings</a>, unless set here.</p>
+      <p class="small muted" style="margin:6px 0 2px">Default: ${CATEGORY_LABEL[exerciseCategory(id)]} in <a class="link-text" href="#setup">Settings</a></p>
       ${trainingRows("exercise", id, byDistance(e) ? ["rest"] : null)}
       <div class="tv-row">
         <div class="grow">Weight step${own ? `<button class="tv-reset" data-action="increment-reset" data-id="${id}">Custom · Reset</button>` : ""}</div>
@@ -349,7 +349,7 @@ function targetsCard(id, e) {
         <div class="grow">Suggest this exercise</div>
         <button class="chip small ${avoided(id) ? "" : "on"}" data-action="avoid" data-id="${id}">${avoided(id) ? "Off" : "On"}</button>
       </div>
-      ${e.equipment === "dumbbell" ? `<div class="small muted" style="margin-top:8px">Dumbbell weights are the total of both dumbbells.</div>` : ""}
+      ${e.equipment === "dumbbell" ? `<div class="small muted" style="margin-top:8px">Weight = both dumbbells together</div>` : ""}
     </section>`;
 }
 

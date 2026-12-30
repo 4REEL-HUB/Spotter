@@ -2,7 +2,7 @@
 
 import { kv, sessionStore } from "./db.js";
 import { loadLibrary } from "./library.js";
-import { indexByExercise, lastBySlot, usageCounts, sessionRecords } from "./history.js";
+import { weighSets, indexByExercise, lastBySlot, usageCounts, sessionRecords } from "./history.js";
 import { builtinDays, defaultProgram, migrateProgram } from "./program.js";
 import { splitWeighted } from "./strong.js";
 import { SOUNDS, DEFAULT_SOUND } from "./sounds.js";
@@ -120,6 +120,8 @@ export const freshSince = (id) => (state.program?.fresh?.[id] ? new Date(state.p
 
 /** Rebuild the lookups derived from the sessions. */
 export function reindex() {
+  const list = weighIns();
+  weighSets(state.sessions, exercise, (start) => weightAt(start, list));
   state.index = indexByExercise(state.sessions);
   state.slotLast = lastBySlot(state.sessions);
   state.usage = usageCounts(state.sessions, new Date());
@@ -172,6 +174,12 @@ const updateLatestWeight = () => { state.latestWeight = weighIns().at(-1) ?? nul
 /** The bodyweight for loads and estimates: the latest weigh-in, else the setting's default. */
 export const bodyweight = () => state.latestWeight?.kg ?? state.settings.bodyweight;
 
+/** The bodyweight on the day of a workout: the last weigh-in up to then, else the first one after it, else the default. */
+export function weightAt(start, list = weighIns()) {
+  const day = start.slice(0, 10);
+  return (list.findLast((w) => w.date <= day) ?? list[0])?.kg ?? state.settings.bodyweight;
+}
+
 /** Log the weight of a day, or remove it with kg null. A removed weigh-in is kept as a deletion,
  *  so that sync removes it on other devices too. */
 export async function setWeight(date, kg) {
@@ -187,4 +195,5 @@ export async function storeWeights(weights) {
   state.weights = weights;
   updateLatestWeight();
   await kv.set("weights", weights);
+  reindex();
 }

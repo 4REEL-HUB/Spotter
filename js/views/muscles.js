@@ -82,7 +82,7 @@ export function musclesView() {
   };
   const body = `
     ${weekCard(now)}
-    <p class="small muted" style="margin:4px 4px 0">Secondary muscles count half. The bar fills at ${WEEKLY_SETS_GUIDE} sets, or at ${WEEK_STEPS.at(-1)} min of cardio.</p>
+    <p class="small muted" style="margin:4px 4px 0">Secondary muscles count half. Full bar: ${WEEKLY_SETS_GUIDE} sets or ${WEEK_STEPS.at(-1)} min cardio.</p>
     <div class="muscles">${[...MUSCLES, ...MINOR_MUSCLES].map(tile).join("")}${cardioTile(now)}</div>`;
   return { title: "Muscles", tab: "muscles", body };
 }

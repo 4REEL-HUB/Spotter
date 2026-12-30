@@ -69,15 +69,14 @@ export function today() {
   const welcome = state.sessions.length ? "" : `
     <section class="card">
       <h2>Welcome to Spotter</h2>
-      <p class="muted" style="margin:4px 0 0">Pick a training day and start. To bring in your history from the Strong app,
-      export it there as CSV and import the file in <a href="#setup">Settings</a>.</p>
+      <p class="muted" style="margin:4px 0 0">Pick a training day and start. Coming from Strong? Import its CSV in <a href="#setup">Settings</a>.</p>
     </section>`;
 
   // After a long time without a workout.
   const back = last && !state.active && daysBetween(new Date(last.start), new Date()) > RETURN_AFTER_DAYS ? `
     <section class="card">
       <h2>Welcome back</h2>
-      <p class="muted" style="margin:4px 0 0">Good to see you. Your exercises start easier today, and build up from there.</p>
+      <p class="muted" style="margin:4px 0 0">Good to see you. Today starts easier, then builds up.</p>
     </section>` : "";
 
   const body = `

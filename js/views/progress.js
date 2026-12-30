@@ -65,7 +65,7 @@ export function progressView() {
 
     <section class="card">
       <div class="eyebrow">Weekly sets per muscle</div>
-      <p class="small muted" style="margin:4px 0 10px">The last 12 weeks, one column per week. The last column is this week. Secondary muscles count half.</p>
+      <p class="small muted" style="margin:4px 0 10px">Last 12 weeks. Secondary muscles count half.</p>
       ${heatmap([...[...MUSCLES, ...MINOR_MUSCLES].map((m) => ({
         label: m,
         cells: weeks.slice(-12).map((w) => {
@@ -81,7 +81,7 @@ export function progressView() {
 
     <section class="card">
       <div class="eyebrow">Weekly volume</div>
-      <p class="small muted" style="margin:4px 0 6px">Weight × reps of all working sets, in kg</p>
+      <p class="small muted" style="margin:4px 0 6px">Weight × reps in kg, including bodyweight</p>
       ${barChart(weeks.map((w) => weekBar(w, w.volume, `${Math.round(w.volume).toLocaleString()} kg`)))}
     </section>
 
@@ -175,7 +175,7 @@ function bodyweightCard(now) {
           ${bands.some((b) => b.phase === "bulk") ? `<span><i class="bulk"></i>Bulk</span>` : ""}${bands.some((b) => b.phase === "cut") ? `<span><i class="cut"></i>Cut</span>` : ""}</div>
         ${weightChart(points, bands, { from: from && points.length ? from : null })}
         <div class="chips">${rangeChips("bw-range", range)}</div>`
-        : `<p class="small muted" style="margin:6px 0 0">No weigh-ins yet. Log one at the top of a workout or under Weigh-ins.</p>`}
+        : `<p class="small muted" style="margin:6px 0 0">No weigh-ins yet. Add one under Weigh-ins.</p>`}
     </section>`;
 }
 
@@ -192,7 +192,7 @@ export function bodyView() {
         <input class="search num" id="weigh-kg" inputmode="decimal" placeholder="${fmtKg(bodyweight())} kg">
         <button class="btn small primary" data-action="weigh-add">Add</button>
       </div>
-      <p class="small muted" style="margin:8px 0 0">The latest weigh-in is the bodyweight for pull-ups, dips and other bodyweight exercises.</p>
+      <p class="small muted" style="margin:8px 0 0">Used for bodyweight exercises and volume.</p>
     </section>
     <section class="card">
       <div class="eyebrow">Phase from today</div>
@@ -219,7 +219,7 @@ export function trackedView() {
   const list = chosenTracked();
   const own = Boolean(state.program.tracked);
   const body = `
-    <p class="small muted" style="margin:4px 4px 0">${own ? "Your choice of exercises for the dashboard." : "Chosen automatically: your favorites, then the exercises you logged most in the last half year. Any change here makes it your own choice."}</p>
+    <p class="small muted" style="margin:4px 4px 0">${own ? "Your own choice." : "Automatic: favorites, then your most logged exercises. Change anything to make it your own."}</p>
     <div class="list">${list.map((id, i) => `
       <div class="tpl-row"><div class="row">
         <button class="grip" data-drag=".tpl-row" data-drag-action="tracked-move" aria-label="Drag to reorder">${icon.grip}</button>

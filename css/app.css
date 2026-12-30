@@ -390,6 +390,10 @@ body:has(.sheet-bg, .dropdown-bg) { overflow: hidden; }
 .dialog p { margin: 0; font-size: 17px; }
 .dialog .note { margin-top: 12px; }
 /* A dialog with a text field opens at the top of the screen, clear of the keyboard. */
+/* One with a number stays above the keyboard. */
+.dialog .bw-row { background: var(--surface-2); margin: 14px 0 0; }
+.dialog .bw-row input { width: 84px; background: var(--surface); }
+.dialog:has(.bw-row) { align-self: flex-start; margin-top: 18vh; }
 .dialog:has(.note) { align-self: flex-start; margin-top: env(safe-area-inset-top); }
 .sheet-head { touch-action: none; }
 .sheet .grabber { width: 40px; height: 5px; border-radius: 3px; background: var(--line); margin: 4px auto 10px; }

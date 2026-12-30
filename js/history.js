@@ -10,8 +10,27 @@ export const working = (sets) => sets.filter((s) => !s.warmup);
 /** Working sets for weekly volume: a finisher set (drop set or myo-reps mini-set) counts half,
  *  a share chosen by hand, since it adds a few hard reps rather than a full set. */
 export const setCount = (sets) => sets.reduce((n, s) => n + (s.type ? 0.5 : 1), 0);
-/** Volume of a set: its weight times its reps. */
-export const setVolume = (s) => (s.kg ?? 0) * s.reps;
+/** The load of logged sets of exercises that lift a part of the body (`body`, see loadLibrary), by set. */
+const loads = new WeakMap();
+/** Work out the load of every set that lifts a part of the body: that part, with the bodyweight at the time of the
+ *  workout (`weightAt(start)`), and the logged weight, or less the logged assistance. */
+export function weighSets(sessions, exerciseOf, weightAt) {
+  for (const s of sessions) {
+    const weight = weightAt(s.start);
+    for (const e of s.exercises) {
+      const ex = exerciseOf(e.ex), part = (ex?.body ?? 0) * weight;
+      for (const x of e.sets) {
+        if (part && !x.as) loads.set(x, Math.max(0, part + (ex.load === "subtract" ? -1 : 1) * (x.kg ?? 0)));
+        else loads.delete(x);
+      }
+    }
+  }
+}
+/** Volume of a set: its load times its reps, where the load is its weight and the part of the body it lifts. */
+export const setVolume = (s) => (loads.get(s) ?? s.kg ?? 0) * s.reps;
+/** The best set volume at one and the same bodyweight, so that a change of bodyweight alone is never a record. */
+const steadyVolume = (sets, ex, bodyweight) => Math.max(0, ...sets.map((s) =>
+  Math.max(0, (ex.body ?? 0) * bodyweight + (ex.body && ex.load === "subtract" ? -1 : 1) * (s.kg ?? 0)) * s.reps));
 /** Volume of a list of sets, for workout and weekly totals. */
 export const volumeOf = (sets) => sets.reduce((v, s) => v + setVolume(s), 0);
 /** The largest volume of one set in a list; the volume of an exercise in its records and charts. */
@@ -191,7 +210,8 @@ export function recentBest(entries, sessionId, ex, bodyweight, days = 91) {
   if (sessions.at(-1)?.sessionId === sessionId && lifts.length > 1 && lifts.at(-1) > Math.max(...lifts.slice(0, -1)) + 1e-9) return { kind: "lift", value: sessions.at(-1).value, measure };
   if (isSprint(ex) || isCarry(ex) || measure === "sec") return null;
   const best = sessionBest(now.sets, ex, bodyweight), before = earlier.map((x) => sessionBest(x.sets, ex, bodyweight));
-  const kind = ["e1rm", "volume"].find((k) => best[k] > Math.max(...before.map((b) => b[k])) + 1e-9);
+  const steady = steadyVolume(now.sets, ex, bodyweight) > Math.max(...earlier.map((x) => steadyVolume(x.sets, ex, bodyweight))) + 1e-9;
+  const kind = ["e1rm", "volume"].find((k) => (k !== "volume" || steady) && best[k] > Math.max(...before.map((b) => b[k])) + 1e-9);
   return kind ? { kind, value: best[kind], measure } : null;
 }
 
@@ -212,7 +232,7 @@ export function sessionRecords(sessions, exerciseOf, bodyweight, freshOf = () =>
       const ex = exerciseOf(e.ex);
       const sets = working(e.sets);
       if (!ex || !sets.length) continue;
-      const now = { ...sessionBest(sets, ex, bodyweight), weight: Math.max(...sets.map((x) => x.kg)) };
+      const now = { ...sessionBest(sets, ex, bodyweight), weight: Math.max(...sets.map((x) => x.kg)), steady: steadyVolume(sets, ex, bodyweight) };
       const fresh = freshOf(e.ex);
       if (fresh && new Date(s.start) >= fresh && !anew.has(e.ex)) {
         anew.add(e.ex);
@@ -223,6 +243,7 @@ export function sessionRecords(sessions, exerciseOf, bodyweight, freshOf = () =>
         for (const kind of ["e1rm", "weight", "volume"]) {
           if (kind === "weight" && ex.load === "subtract") continue;
           if (kind !== "weight" && isCarry(ex)) continue;
+          if (kind === "volume" && now.steady <= before.steady + 1e-9) continue;
           if (now[kind] > 0 && now[kind] > before[kind] + 1e-9) found.push({ ex: e.ex, kind, value: now[kind] });
         }
       }

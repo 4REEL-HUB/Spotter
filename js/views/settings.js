@@ -40,7 +40,7 @@ export function settingsView() {
   const standalone = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
   const theme = s.theme ?? "system";
   const body = `
-    ${standalone ? "" : `<section class="card"><b>Install on iPhone</b><p class="small muted" style="margin:4px 0 0">In Safari, tap Share, then Add to Home Screen. The app then opens full screen and works offline.</p></section>`}
+    ${standalone ? "" : `<section class="card"><b>Install on iPhone</b><p class="small muted" style="margin:4px 0 0">In Safari: Share, then Add to Home Screen. Opens full screen and works offline.</p></section>`}
     <section class="card" id="sync-card">${syncCard()}</section>
     <section class="card">
       <div class="eyebrow">Data</div>
@@ -57,7 +57,7 @@ export function settingsView() {
     </a>
     <section class="card">
       <div class="eyebrow">Favorites</div>
-      <p class="small muted" style="margin:6px 0 10px">Favorites are prioritized in training days. They are never swapped out, and a day starts with one.</p>
+      <p class="small muted" style="margin:6px 0 10px">Favorites come first and are never swapped out.</p>
       <div class="chips" style="flex-wrap:wrap">${favorites().filter((id) => exercise(id)).map((id) =>
         `<a class="chip" href="#exercise-${id}">★ ${esc(exercise(id).name)}</a>`).join("") || `<span class="small muted">No favorites</span>`}</div>
     </section>
@@ -68,14 +68,14 @@ export function settingsView() {
     </section>
     <section class="card">
       <div class="eyebrow">Training per category</div>
-      <p class="small muted" style="margin:6px 0 2px">An exercise's page in the Library can set its own values.</p>
+      <p class="small muted" style="margin:6px 0 2px">You can also set these per exercise in the Library.</p>
       ${Object.keys(s.categories).map((c) => `<div class="tv-group"><b>${CATEGORY_LABEL[c]}</b>${trainingRows("category", c)}</div>`).join("")}
       <div class="tv-group"><b>Squats, deadlifts and leg press</b>
         <div class="tv-row">
           <div class="grow">Rest${s.restSquatHinge !== DEFAULT_SETTINGS.restSquatHinge ? `<button class="tv-reset" data-action="rest-reset" data-key="restSquatHinge">Custom · Reset</button>` : ""}</div>
           <div class="mini-stepper"><button data-action="rest-step" data-key="restSquatHinge" data-d="-1" aria-label="Lower">−</button><span class="num">${fmtClock(s.restSquatHinge)}</span><button data-action="rest-step" data-key="restSquatHinge" data-d="1" aria-label="Raise">+</button></div>
         </div>
-        <p class="small muted" style="margin:2px 0 0">This rest replaces the category's rest for these lifts, unless an exercise sets its own.</p>
+        <p class="small muted" style="margin:2px 0 0">Used for these lifts, unless an exercise sets its own.</p>
       </div>
     </section>
     <section class="card">
@@ -84,7 +84,7 @@ export function settingsView() {
       <div class="small muted" style="margin:10px 0 6px">Sound when the rest ends</div>
       <div class="chips" style="flex-wrap:wrap">${Object.entries(SOUND_CHOICES).map(([id, label]) =>
         `<button class="chip ${(s.sound ?? DEFAULT_SOUND) === id ? "on" : ""}" data-action="sound" data-id="${id}">${label}</button>`).join("")}</div>
-      <p class="small muted" style="margin:8px 0 0">Your iPhone mutes this sound in silent mode.</p>
+      <p class="small muted" style="margin:8px 0 0">Muted when your iPhone is on silent.</p>
       ${alertCard()}
     </section>
     <section class="card">
@@ -103,11 +103,11 @@ function alertCard() {
   const mode = alertMode();
   const modes = { off: "Off", push: "Notification" };
   const help = {
-    off: "The sound plays only while Spotter is open.",
-    push: pushSupported() ? "A notification tells you when the rest is over, and when a workout has been idle for 20 minutes, and again after an hour." : "Notifications need Spotter on the home screen.",
+    off: "Sound only while Spotter is open.",
+    push: pushSupported() ? "Notifies you when rest is over, and after 20 and 60 minutes without activity." : "Add Spotter to your home screen first.",
   };
   return `
-    <div class="small muted" style="margin:14px 0 6px">When Spotter is in the background (this device)</div>
+    <div class="small muted" style="margin:14px 0 6px">In the background (this device)</div>
     <div class="chips" style="flex-wrap:wrap">${Object.entries(modes).map(([m, label]) =>
       `<button class="chip ${mode === m ? "on" : ""}" data-action="alert-mode" data-m="${m}" ${m === "push" && !pushSupported() ? "disabled" : ""}>${label}</button>`).join("")}</div>
     <p class="small muted" style="margin:8px 0 0">${help[mode]}</p>`;

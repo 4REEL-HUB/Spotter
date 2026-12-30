@@ -4,7 +4,7 @@
 <pre id="out">running</pre>
 <script type="module">
 import { e1rm, planExercise, planComeback, pulldownWarmups, nextSetWeight, warmupSets, finisherSets, nextTemplateId } from "../js/progression.js";
-import { indexByExercise, sessionRecords, beatsE1rm, stalled, records, muscleShares, weeklyStats, weekNumber, trackRecord, recentBest, cleanSession, setCount } from "../js/history.js";
+import { indexByExercise, sessionRecords, beatsE1rm, stalled, records, muscleShares, weeklyStats, weekNumber, trackRecord, recentBest, cleanSession, setCount, weighSets, volumeOf } from "../js/history.js";
 import { cleanCardio, mixedList } from "../js/cardio.js";
 import { patch } from "../js/patch.js";
 import { dateTicks, defaultRange } from "../js/charts.js";
@@ -137,6 +137,17 @@ check("chart: opens with 3 months, or longer when that has no line", [[5, 80], [
   check("best in 3 months: not when equal, lighter, or with nothing to compare", [at(lift, [[20, [100, 5]], [0, [100, 5]]]), at(lift, [[20, [100, 5]], [0, [90, 5]]]), at(lift, [[200, [80, 5]], [0, [100, 5]]])], [null, null, null]);
 }
 check("records: the most reps of a workout", records([[5, 4, 4], [5, 5, 5], [8]].map((l, i) => ({ date: new Date(2026, 0, 1 + i), sets: l.map((reps) => ({ kg: 100, reps })) })), { load: "none" }, 80).totalReps.value, 15);
+{
+  const lib = { pull: { body: 0.95, load: "add" }, help: { body: 0.95, load: "subtract" }, lunge: { body: 0.85, load: "none" }, bench: { load: "none" } };
+  const s = (start, ex, kg, more = {}) => ({ start, exercises: [{ ex, sets: [{ kg, reps: 10, ...more }] }] });
+  const list = [s("2026-01-01T10:00", "pull", 0), s("2026-06-01T10:00", "pull", 10), s("2026-06-01T10:00", "help", 30), s("2026-06-01T10:00", "lunge", 40), s("2026-06-01T10:00", "bench", 100), s("2026-06-01T10:00", "pull", 50, { as: "bench" })];
+  weighSets(list, (id) => lib[id], (start) => (start < "2026-03" ? 100 : 80));
+  check("volume: with the part of the body that is lifted, at the weight of that day", list.map((x) => Math.round(volumeOf(x.exercises[0].sets))), [950, 860, 460, 1080, 1000, 500]);
+  const two = [{ id: "a", ...s("2026-01-01T10:00", "lunge", 40) }, { id: "b", ...s("2026-06-01T10:00", "lunge", 40) }, { id: "c", ...s("2026-07-01T10:00", "lunge", 45) }];
+  weighSets(two, (id) => lib[id], (start) => (start < "2026-03" ? 80 : 100));
+  const kinds = (id) => (sessionRecords(two, (x) => lib[x], 100).get(id) ?? []).map((r) => r.kind);
+  check("volume: a higher bodyweight alone is no record, more weight is", [kinds("b").includes("volume"), kinds("c").includes("volume")], [false, true]);
+}
 check("records: heaviest weight", rec.heaviest.value, 70);
 check("records: the workout with the most volume, over all its sets", ((r) => [r.workout.value, r.workout.sets.length, r.bestSet.value])(records([[100, 5, 5], [80, 5, 5, 5, 5], [120, 2]].map(([kg, ...reps], i) => ({ date: new Date(2026, 0, 1 + i), sets: reps.map((n) => ({ kg, reps: n })) })), { load: "none" }, 80)), [1600, 4, 500]);
 check("records: the estimated 1RM leaves out the logged RIR",

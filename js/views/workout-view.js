@@ -252,16 +252,20 @@ actions.goal = ({ e }) => {
 actions["remove-set"] = ({ e, s }) => removeSet(+e, +s);
 actions["add-set"] = ({ e }) => addSet(+e);
 actions.superset = ({ e }) => toggleSuperset(+e);
+/** A typed bodyweight in kg, with a comma or a point, or null. */
+const weightFrom = (text) => {
+  const kg = parseFloat(text.replace(",", "."));
+  return Number.isFinite(kg) && kg > 0 ? kg : null;
+};
 actions["bw-today"] = (_, el) => {
-  const kg = parseFloat(el.value.replace(",", "."));
-  return setWeight(today(), Number.isFinite(kg) && kg > 0 ? kg : null);
+  return setWeight(today(), weightFrom(el.value));
 };
 
 /** Swap entry e to another exercise, after asking when it has logged working sets. */
 async function swapTo(e, id) {
   const entry = state.active.exercises[e];
   if (entry.sets.some((s) => s.done && !s.warmup)
-    && !(await ask("Logged sets of this exercise will be discarded. Swap anyway?", { ok: "Swap", danger: true }))) return;
+    && !(await ask("Swap and lose the logged sets?", { ok: "Swap", danger: true }))) return;
   return swapExercise(e, id);
 }
 
@@ -309,7 +313,7 @@ actions["ex-menu"] = async ({ e }) => {
     entry.note = note.trim();
     return saveActive();
   }
-  if (pick === "remove" && await ask("Remove this exercise from today's workout?", { ok: "Remove", danger: true })) return removeExercise(+e);
+  if (pick === "remove" && await ask("Remove from today's workout?", { ok: "Remove", danger: true })) return removeExercise(+e);
 };
 actions.alt = ({ e, id }) => swapTo(+e, id);
 /** Back to the exercise a rotation replaced, which then stays for the weeks that Keep gives. */
@@ -346,12 +350,17 @@ actions["save-template"] = async () => {
   toast(`Saved as template "${name.trim()}"`);
 };
 actions["update-template"] = async () => {
-  if (!(await ask(`Make the template "${state.active.name}" match this workout's exercises and sets?`, { ok: "Update" }))) return;
+  if (!(await ask(`Update template "${state.active.name}" to this workout?`, { ok: "Update" }))) return;
   await updateTemplate();
   toast("Template updated");
 };
 actions.finish = async () => {
-  if (!(await ask("Finish and save this workout?", { ok: "Finish" }))) return;
+  // The bodyweight of the day counts in the volume, so it is asked here once more. Left as it is, nothing changes.
+  const weighed = state.weights[today()]?.kg ?? null;
+  const typed = await ask("Finish workout?", { ok: "Finish",
+    field: { label: "Bodyweight today (optional)", unit: "kg", value: weighed == null ? "" : fmtKg(weighed), placeholder: fmtKg(bodyweight()) } });
+  if (typed == null) return;
+  if (weightFrom(typed) && weightFrom(typed) !== weighed) await setWeight(today(), weightFrom(typed));
   const session = await finishWorkout();
   if (!session) {
     toast("Nothing logged, workout closed");
@@ -363,7 +372,7 @@ actions.finish = async () => {
   confetti();
 };
 actions.discard = async () => {
-  if (!(await ask("Discard this workout? Logged sets are lost.", { ok: "Discard", danger: true }))) return;
+  if (!(await ask("Discard workout and logged sets?", { ok: "Discard", danger: true }))) return;
   await discardWorkout();
   location.hash = "#today";
 };
