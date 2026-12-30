@@ -47,7 +47,7 @@ export function today() {
     return `
       <div class="plan-row">
         <div class="grow"><div class="eyebrow">${esc(slot.name ? slotLabel(slot, id) : exercise(id).muscle)}</div><div class="ellipsis">${starMark(id)} ${esc(exercise(id).name)}</div>${rotated ? `<div class="small muted ellipsis">Replaces ${esc(exercise(rotated.from).name)}</div>` : ""}</div>
-        <div class="target num">${load}<div class="small muted">${body ? plural(slot.sets, "set") : first.dist ? (isSprint(exercise(id)) ? plural(slot.sets, "sprint") : `${slot.sets} × ${first.dist} m`) : `${slot.sets} × ${first.reps}`}${slot.finisher ? ` + ${slot.finisher === "drop" ? "drop" : "myo"}` : ""}</div></div>
+        <div class="target num">${load}<div class="small muted">${body ? plural(slot.sets, "set") : first.dist ? (isSprint(exercise(id)) ? plural(slot.sets, "sprint") : `${slot.sets} × ${first.dist} steps`) : `${slot.sets} × ${first.reps}`}${slot.finisher ? ` + ${slot.finisher === "drop" ? "drop" : "myo"}` : ""}</div></div>
         <div>${modeBadge(plan.mode)}</div>
       </div>`;
   }), (name) => `

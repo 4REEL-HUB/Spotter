@@ -11,6 +11,8 @@ export const RETURN_AFTER_DAYS = 21;
  *  Strength is largely retained for about three weeks without training and declines after. */
 export const DECAY_PER_WEEK = 0.0125;
 export const MAX_DECAY = 0.15;
+/** Reps in reserve of an attack: enough to keep the later sets strong. Its last set goes all out (see planFor). */
+export const ATTACK_RIR = 1;
 /** RIR assumed for logged sets without one, such as sets imported from Strong. */
 export const ASSUMED_RIR = 1;
 
@@ -69,8 +71,7 @@ export function snapToGrid(fromKg, targetLoad, ex, bodyweight, { round = Math.ro
  * in reps from fatigue. An exercise without a load step progresses by one more rep per set,
  * beyond the range.
  *
- * With `attack` the plan is always a step up from last time at the same effort, however small, and never
- * lighter: one more rep, or the next weight with the reps that make it the smaller step.
+ * With `attack` the plan is a step up by total reps instead (see planAttack).
  */
 export function planExercise({ ex, target, history, nSets, today, bodyweight: bw, suggest = true, attack = false }) {
   const [lo, hi] = target.reps;
@@ -111,30 +112,27 @@ export function planExercise({ ex, target, history, nSets, today, bodyweight: bw
   }
 
   const lead = top[0];
+  if (!(ex.increment > 0) && attack) return moreReps(topKg, Array.from({ length: nSets }, (_, i) => top[Math.min(i, top.length - 1)].reps), ATTACK_RIR, top.length >= nSets);
   if (!(ex.increment > 0)) {
     // Without a load step: one more rep per set, except after a set that went past the target RIR.
     const reps = Array.from({ length: nSets }, (_, i) => {
       const s = top[Math.min(i, top.length - 1)];
-      return s.reps + (!attack && s.rir != null && s.rir < rirLo ? 0 : 1);
+      return s.reps + (s.rir != null && s.rir < rirLo ? 0 : 1);
     });
-    return { mode: "reps", sets: sets(topKg, reps), rir: rirLo, reason: attack ? "One more rep per set" : "Same load: one more rep per set" };
+    return { mode: "reps", sets: sets(topKg, reps), rir: rirLo, reason: "Same load: one more rep per set" };
   }
 
+  if (attack) return planAttack({ ex, target, logged, nSets, bodyweight: bw });
   const done = e1rm(topLoad, lead.reps, lead.rir ?? ASSUMED_RIR);
   const short = done < e1rm(topLoad, lo, rirLo) - 1e-9;
-  // The reps in reserve that the plan asks for: attacking, no more than last time had.
-  const rir = attack ? Math.min(rirLo, lead.rir ?? ASSUMED_RIR) : rirLo;
+  const rir = rirLo;
   const options = [];
-  for (const k of short && !attack ? [-1, 0, 1] : [0, 1]) {
+  for (const k of short ? [-1, 0, 1] : [0, 1]) {
     const kg = Math.max(0, round2(topKg + heavier(ex) * k * ex.increment));
     if (kg === topKg && k) continue;
-    // Attacking, one more rep at the same weight is an option also outside the range.
-    const from = attack && !k ? Math.min(lo, lead.reps + 1) : lo;
-    const to = attack && !k ? Math.max(hi, lead.reps + 1) : hi;
-    for (let r = from; r <= to; r++) options.push({ kg, reps: r, demand: e1rm(effectiveLoad(kg, ex, bw), r, rir) });
+    for (let r = lo; r <= hi; r++) options.push({ kg, reps: r, demand: e1rm(effectiveLoad(kg, ex, bw), r, rir) });
   }
   const harder = options.filter((o) => o.demand > done + 1e-9);
-  // Attacking always has one more rep as an option, so there is always a harder one.
   const next = harder.length ? harder.reduce((a, b) => (b.demand < a.demand ? b : a))
     : options.reduce((a, b) => (b.demand > a.demand ? b : a));
   const reps = Array.from({ length: nSets }, (_, i) => Math.max(1, next.reps - Math.max(0, lead.reps - top[Math.min(i, top.length - 1)].reps)));
@@ -142,8 +140,72 @@ export function planExercise({ ex, target, history, nSets, today, bodyweight: bw
   const reason = mode === "up" ? `${heavier(ex) > 0 ? "+" : "−"}${ex.increment} kg, ${next.reps} reps: the smallest step up from last time`
     : mode === "reps" ? `Same weight, ${next.reps} reps: the smallest step up from last time`
     : `Suggestion: ${next.kg} kg for ${next.reps} reps, to build up from there`;
-  if (attack) return { mode, sets: sets(next.kg, reps), rir, reason: mode === "up" ? `${heavier(ex) > 0 ? "+" : "−"}${ex.increment} kg for ${next.reps} reps` : "One more rep" };
   return { mode, sets: sets(next.kg, reps), rir, reason };
+}
+
+/** A step up without a weight step: about 5% more reps in total, one at least. Each set gets an equal share,
+ *  and what is left goes to the set that lags most behind one rep less per set, or else to the first. */
+function moreReps(kg, before, rir, compare) {
+  const last = before.reduce((a, b) => a + b, 0), more = Math.max(1, Math.round(last * 0.05));
+  const reps = before.map((r) => r + Math.floor(more / before.length));
+  for (let k = more % before.length; k > 0; k--) {
+    const lag = reps.map((r, i) => reps[0] - i - r);
+    reps[lag.indexOf(Math.max(...lag))] += 1;
+  }
+  return { mode: "reps", sets: reps.map((r) => ({ kg, reps: r })), rir, reason: `Aim for ${last + more} reps in total${compare ? `, ${more} more than last time` : ""}` };
+}
+
+/**
+ * Plan a step up from last time by total reps, with the same weight in every set and reps left in reserve:
+ *  - when most sets fell below the rep range, a lighter weight that every set can hold, at the low end of the
+ *    range. It goes by the strength halfway between the first and the weakest set, since later sets do better
+ *    when the first ones stop short of failure;
+ *  - when the sets reached the top of the range, a rep less allowed for each next one (8, 7 and 6 for 5 to 8
+ *    reps), the next weight, from the low end again. Not when that step is still too big;
+ *  - otherwise one more rep in total, for the set that is furthest from there. Sets that had more left than
+ *    the target asks for get those reps too.
+ * `logged` are last time's sets.
+ */
+export function planAttack({ ex, target, logged, nSets, bodyweight: bw }) {
+  const [lo, hi] = target.reps, rirHi = Math.max(ATTACK_RIR, target.rir[1]);
+  const load = (s) => effectiveLoad(s.kg, ex, bw);
+  const topLoad = Math.max(...logged.map(load));
+  const topKg = logged.find((s) => load(s) >= topLoad - 1e-9).kg;
+  const list = Array.from({ length: nSets }, (_, i) => logged[Math.min(i, logged.length - 1)]);
+  const strengths = list.map((s) => e1rm(load(s), s.reps, s.rir ?? ASSUMED_RIR));
+  const hold = (strengths[0] + Math.min(...strengths)) / 2;
+  const plan = (mode, kg, reps, reason) => ({ mode, sets: reps.map((r) => ({ kg, reps: r })), rir: ATTACK_RIR, reason });
+  const each = (n) => Array(nSets).fill(n);
+  const change = (kg) => `${kg > topKg ? "+" : "−"}${Math.abs(round2(kg - topKg))} kg`;
+
+  // Sets at a lighter weight than the top one count as below the range: that weight was not held.
+  const atTop = list.map((s) => (load(s) >= topLoad - 1e-9 ? s.reps : 0));
+  const below = atTop.filter((r) => r < lo).length;
+  const most = below > nSets / 2 || atTop[0] < lo;
+  if (most) {
+    const kg = snapToGrid(topKg, Math.min(topLoad, loadFor(hold, lo, ATTACK_RIR)), ex, bw);
+    if (kg !== topKg) return plan("hold", kg, each(lo), `${change(kg)}: ${nSets} × ${lo}, a weight you can hold in every set`);
+  }
+
+  const goal = (i) => Math.max(lo, hi - i);
+  const nextKg = Math.max(0, round2(topKg + heavier(ex) * ex.increment));
+  const nextLoad = effectiveLoad(nextKg, ex, bw);
+  if (nextKg !== topKg && atTop.every((r, i) => r >= goal(i)) && repsFor(hold, nextLoad, 0) >= lo) {
+    const reps = clamp(Math.floor(repsFor(hold, nextLoad, rirHi) + 1e-9), lo, Math.max(lo, hi - 1));
+    return plan("up", nextKg, each(reps), `${change(nextKg)}: ${nSets} × ${reps}, and build up again from there`);
+  }
+
+  // A set at a lighter weight is asked for the low end of the range at the top one.
+  const before = atTop.map((r) => r || lo);
+  const spare = list.map((s, i) => (atTop[i] ? Math.max(0, (s.rir ?? 0) - rirHi) : 0));
+  const reps = before.map((r, i) => r + spare[i]);
+  if (!spare.some(Boolean) && !atTop.includes(0)) {
+    const under = reps.findIndex((r) => r < lo);
+    const gaps = reps.map((r, i) => goal(i) - r);
+    reps[under >= 0 && !most ? under : gaps.indexOf(Math.max(...gaps))] += 1;
+  }
+  const total = reps.reduce((a, b) => a + b, 0), more = total - list.reduce((a, s) => a + s.reps, 0);
+  return plan("reps", topKg, reps, `Aim for ${total} reps in total${more > 0 && logged.length >= nSets ? `, ${more} more than last time` : ""}`);
 }
 
 /** The share of the reps to start with after time away, for exercises that go by reps. */

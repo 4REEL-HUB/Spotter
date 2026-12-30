@@ -33,18 +33,26 @@ export const DEFAULT_AVOID = [
   "deadlift-barbell", "romanian-deadlift-barbell", "romanian-deadlift-dumbbell", "romanian-deadlift-smith-machine",
   "single-leg-romanian-deadlift-barbell", "stiff-leg-deadlift-barbell", "good-morning-barbell", "back-extension",
   "squat-barbell", "front-squat-barbell", "squat-smith-machine", "hack-squat", "squat-machine", "pistol-squat", "lunge-barbell",
-  "leg-press", "seated-leg-press-machine", "hip-thrust-barbell", "shrug-dumbbell",
+  "leg-press", "seated-leg-press-machine", "hip-thrust-barbell",
   "bent-over-row-barbell", "bent-over-row-dumbbell", "bent-over-row-smith-machine", "t-bar-row",
   "ab-wheel", "flat-leg-raise", "hanging-leg-raise", "decline-crunch",
 ];
-const avoidList = () => state.program?.avoid ?? DEFAULT_AVOID;
+/** The shrug was on the default list once. As the only exercise for the traps it left them without any, so a list
+ *  saved in that time (without `avoidRev`) lets it be suggested again. */
+const avoidList = () => {
+  const own = state.program?.avoid;
+  return !own ? DEFAULT_AVOID : state.program.avoidRev ? own : own.filter((id) => id !== "shrug-dumbbell");
+};
 /** Whether the user avoids an exercise, so that Spotter never suggests or plans it. */
 export const avoided = (id) => avoidList().includes(id);
 /** Avoid an exercise, or let it be suggested again. */
 export function toggleAvoid(id) {
   state.program.avoid = avoided(id) ? avoidList().filter((x) => x !== id) : [...avoidList(), id];
+  state.program.avoidRev = 2;
   return saveProgram();
 }
+/** Exercises that are suggested, but only after others for the same muscle, and that a built-in day does not pick. */
+export const LOW_PRIORITY = new Set(["deadlift-dumbbell"]);
 /** The pattern that takes the place of one of which every exercise is avoided. */
 const INSTEAD = { hinge: "leg-curl", "hip-thrust": "hip-abduction" };
 
@@ -202,7 +210,7 @@ export function cleanProgram(raw) {
     favorites: Array.isArray(p.favorites) ? [...new Set(p.favorites.filter((id) => ID.test(id)))].slice(0, 20) : [...DEFAULT_FAVORITES],
     ...(Array.isArray(p.tracked) ? { tracked: p.tracked.filter((id) => ID.test(id)).slice(0, 20) } : {}),
     ...(p.fresh && typeof p.fresh === "object" ? { fresh: Object.fromEntries(Object.entries(p.fresh).filter(([id, at]) => ID.test(id) && /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?$/.test(at))) } : {}),
-    ...(Array.isArray(p.avoid) ? { avoid: [...new Set(p.avoid.filter((id) => ID.test(id)))].slice(0, 200) } : {}),
+    ...(Array.isArray(p.avoid) ? { avoid: [...new Set(p.avoid.filter((id) => ID.test(id)))].slice(0, 200), ...(p.avoidRev ? { avoidRev: 2 } : {}) } : {}),
     phases: (Array.isArray(p.phases) ? p.phases : []).filter((x) => /^\d{4}-\d\d-\d\d$/.test(x?.date) && PHASES[x.phase])
       .map((x) => ({ date: x.date, phase: x.phase })),
     ...(Number.isFinite(p.updatedAt) ? { updatedAt: p.updatedAt } : {}),
@@ -249,7 +257,7 @@ const groupOf = (id) => state.library.patterns.get(exercise(id)?.pattern)?.group
  *  Without the avoided ones, and when none is left, those of the pattern that takes its place. */
 export function slotOptions({ pattern: p, prefer = [] }) {
   const group = state.library.patterns.get(p).group;
-  const pool = [...state.library.exercises.keys()].filter((id) => groupOf(id) === group && !prefer.includes(id) && !UNLOADED.has(id)).sort(byUse());
+  const pool = [...state.library.exercises.keys()].filter((id) => groupOf(id) === group && !prefer.includes(id) && !UNLOADED.has(id) && !LOW_PRIORITY.has(id)).sort(byUse());
   const options = [...prefer.filter((id) => exercise(id)), ...pool].filter((id) => !avoided(id));
   return options.length || !INSTEAD[p] ? options : slotOptions({ pattern: INSTEAD[p] });
 }

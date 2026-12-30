@@ -37,7 +37,7 @@ export const fmtDate = (d, opts = { weekday: "short", day: "numeric", month: "sh
 export const fmtClock = (s) => `${s < 0 ? "+" : ""}${Math.floor(Math.abs(s) / 60)}:${String(Math.floor(Math.abs(s) % 60)).padStart(2, "0")}`;
 
 /** "8, 8, 7 × 68 kg" when all sets share a weight, else "8 × 68 kg, 9 × 64 kg". */
-/** Whether a logged set is a weight carried over a distance (see isCarry in library.js). */
+/** Whether a logged set is a weight carried for a number of steps, which `dist` holds (see isCarry in library.js). */
 export const carrySet = (s) => s.dist > 0 && s.kg > 0 && s.reps === 1;
 /** Whether a logged set is a sprint (see isSprint in library.js). */
 export const sprintSet = (s) => s.dist > 0 && !s.kg && s.reps === 1;
@@ -64,14 +64,14 @@ export function liftText(value, measure, ex) {
   return `${ex.load === "add" && value > 0 ? "+" : ""}${fmtKg(value)} kg`;
 }
 /** The reps, or the distance, that go with it in a set, or nothing when the value is reps or seconds itself. */
-export const liftReps = (set, measure) => (measure !== "kg" && measure !== "help" ? "" : carrySet(set) ? `${set.dist} m` : plural(set.reps, "rep"));
+export const liftReps = (set, measure) => (measure !== "kg" && measure !== "help" ? "" : carrySet(set) ? `${set.dist} steps` : plural(set.reps, "rep"));
 /** The same behind the value, for a chart: " × 5" or " for 40 m". */
-export const timesReps = (set, measure) => (!liftReps(set, measure) ? "" : carrySet(set) ? ` for ${set.dist} m` : ` × ${set.reps}`);
+export const timesReps = (set, measure) => (!liftReps(set, measure) ? "" : carrySet(set) ? ` for ${set.dist} steps` : ` × ${set.reps}`);
 
 export function setsText(sets, ex) {
   if (!sets.length) return "";
   if (sets.every(sprintSet)) return sets.every((s) => s.dist === sets[0].dist) ? `${sets.length} × ${sets[0].dist} m` : `${sets.map((s) => s.dist).join(", ")} m`;
-  if (sets.every(carrySet)) return sets.every((s) => s.kg === sets[0].kg) ? `${sets.map((s) => s.dist).join(", ")} m × ${fmtKg(sets[0].kg)} kg` : sets.map((s) => `${s.dist} m × ${fmtKg(s.kg)} kg`).join(", ");
+  if (sets.every(carrySet)) return sets.every((s) => s.kg === sets[0].kg) ? `${sets.map((s) => s.dist).join(", ")} steps × ${fmtKg(sets[0].kg)} kg` : sets.map((s) => `${s.dist} steps × ${fmtKg(s.kg)} kg`).join(", ");
   const same = sets.every((s) => s.kg === sets[0].kg);
   const body = same && !sets[0].kg && sets.some((s) => s.reps) ? `${sets.map((s) => s.reps).join(", ")} reps` : same ? `${sets.map((s) => s.reps).join(", ")} × ${fmtLoad(sets[0].kg, ex)} kg` : sets.map((s) => `${s.reps} × ${fmtLoad(s.kg, ex)} kg`).join(", ");
   const rirs = sets.map((s) => s.rir).filter((r) => r != null);

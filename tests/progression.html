@@ -10,7 +10,7 @@ import { patch } from "../js/patch.js";
 import { dateTicks, defaultRange } from "../js/charts.js";
 import { advise, freshStartAfter, backOnTop } from "../js/goal.js";
 import { VERSION } from "../js/version.js";
-import { DEFAULT_AVOID, cleanProgram, trainingValue, warmupFor, builtinDays, dayPlan, template, proposeChange } from "../js/program.js";
+import { DEFAULT_AVOID, LOW_PRIORITY, cleanProgram, trainingValue, warmupFor, builtinDays, dayPlan, template, proposeChange } from "../js/program.js";
 import { state, cleanSettings, storedSettings } from "../js/state.js";
 import { parseCsv, csvKind, weighIns, strongSessions, splitWeighted } from "../js/strong.js";
 import { encrypt, decrypt, deriveKey, stable } from "../js/sync.js";
@@ -18,7 +18,7 @@ import { afterSet, firstOpen } from "../js/rest.js";
 import { carryDown, isUntouched } from "../js/carry.js";
 import { entryLayout, addWorkingSet } from "../js/workout.js";
 import { moveItem, toggleLink, moveLinked, removeLinked } from "../js/reorder.js";
-import { loadLibrary } from "../js/library.js";
+import { loadLibrary, MUSCLES, MINOR_MUSCLES } from "../js/library.js";
 import { encryptPush, fromBase64, alertsOf } from "../js/push.js";
 import pushServer, { Scheduler } from "../push/worker.js";
 
@@ -136,6 +136,7 @@ check("chart: opens with 3 months, or longer when that has no line", [[5, 80], [
   check("best in 3 months: more reps with the body only", at(body, [[200, [0, 13]], [20, [0, 6]], [0, [0, 8]]]), ["lift", 8]);
   check("best in 3 months: not when equal, lighter, or with nothing to compare", [at(lift, [[20, [100, 5]], [0, [100, 5]]]), at(lift, [[20, [100, 5]], [0, [90, 5]]]), at(lift, [[200, [80, 5]], [0, [100, 5]]])], [null, null, null]);
 }
+check("records: the most reps of a workout", records([[5, 4, 4], [5, 5, 5], [8]].map((l, i) => ({ date: new Date(2026, 0, 1 + i), sets: l.map((reps) => ({ kg: 100, reps })) })), { load: "none" }, 80).totalReps.value, 15);
 check("records: heaviest weight", rec.heaviest.value, 70);
 check("records: the workout with the most volume, over all its sets", ((r) => [r.workout.value, r.workout.sets.length, r.bestSet.value])(records([[100, 5, 5], [80, 5, 5, 5, 5], [120, 2]].map(([kg, ...reps], i) => ({ date: new Date(2026, 0, 1 + i), sets: reps.map((n) => ({ kg, reps: n })) })), { load: "none" }, 80)), [1600, 4, 500]);
 check("records: the estimated 1RM leaves out the logged RIR",
@@ -199,9 +200,9 @@ const advice = (entries, more = {}) => { const a = advise({ entries, ex: BP, bod
 check("advice: none for a new exercise", advice([]), null);
 check("advice: once more after a first time", advice(log([5, 100, 5])), ["maintain", "attack"]);
 check("advice: attack a week after the last one", advice(log([16, 95, 5], [9, 100, 5, "attack"], [4, 100, 5, "maintain"])), ["attack", "attack"]);
-check("advice: maintain within a week of an attack", advice(log([12, 95, 5], [3, 100, 5, "attack"])), ["maintain", "attack"]);
-check("advice: old workouts that went up were attacks", advice(log([12, 95, 5], [3, 100, 5])), ["maintain", "attack"]);
-check("advice: maintain after an attack that fell short", advice(log([18, 100, 5], [9, 102.5, 3, "attack"])), ["maintain", "attack"]);
+check("advice: maintain in the days after an attack", advice(log([12, 95, 5], [2, 100, 5, "attack"])), ["maintain", "attack"]);
+check("advice: old workouts that went up were attacks", advice(log([12, 95, 5], [2, 100, 5])), ["maintain", "attack"]);
+check("advice: maintain after an attack that fell short, but a heavier one may have fewer reps", [advice(log([18, 100, 5], [9, 100, 4, "attack"])), advice(log([18, 100, 8], [9, 102.5, 5, "attack"]))].map((a) => a[0]), ["maintain", "attack"]);
 check("advice: three attacks in a workout is enough", advice(log([20, 100, 5], [12, 100, 5]), { attacks: 3 }), ["maintain", "attack"]);
 check("advice: no rhythm, no attack", advice(log([60, 100, 5], [45, 100, 5], [30, 100, 5], [16, 100, 5])), ["maintain", "attack"]);
 check("advice: back on top after a month away", advice(log([50, 100, 5], [40, 100, 5], [35, 100, 5])), ["comeback", "comeback"]);
@@ -241,11 +242,30 @@ check("clean: a fresh start is a date per exercise", cleanProgram({ version: 3, 
 }
 check("warm-up: on the lat pulldown, by its log or else by bodyweight", [pulldownWarmups({ best: 100, bodyweight: 105, increment: 2.5 }), pulldownWarmups({ bodyweight: 105, increment: 2.5 })].map((l) => l.map((s) => [s.reps, s.kg])), [[[10, 50], [5, 65]], [[10, 40], [5, 57.5]]]);
 check("clean: a warm-up on another exercise is kept, on warm-ups only", cleanSession({ id: "a", start: "2026-01-01T10:00", exercises: [{ ex: "pull-up", sets: [{ kg: 40, reps: 10, warmup: true, as: "lat-pulldown-cable" }, { kg: 0, reps: 7, as: "lat-pulldown-cable" }] }] }).exercises[0].sets.map((s) => s.as ?? null), ["lat-pulldown-cable", null]);
-check("attack: the next plates when that is the smallest step", attackOf(did(100, 0, 5, 5, 4)), ["up", 102.5, [5, 5, 4]]);
-check("attack: a rep more when that is the smallest step", attackOf(did(60, 0, 5, 4, 3)), ["reps", 60, [6, 5, 4]]);
-check("attack: never lighter, also below the range", attackOf(did(110, 0, 1)), ["reps", 110, [2]]);
-check("attack: above the range it goes for the weight", attackOf(did(32, 0, 16, 16, 16), { increment: 4 }, { reps: [8, 12], rir: [0, 1] }), ["up", 36, [11, 11, 11]]);
-check("attack: less help is the step up", attackOf(did(20, 0, 8), { load: "subtract" }, { reps: [5, 8], rir: [0, 1] })[1] <= 20, true);
+check("attack: too heavy for most sets, so a weight that every set can hold", attackOf([...did(102.5, 1, 5), ...did(102.5, 0, 4, 4)]), ["hold", 100, [5, 5, 5]]);
+check("attack: a last set at a lighter weight is a sign of the same", attackOf([...did(100, 0, 5, 3, 3)]), ["hold", 95, [5, 5, 5]]);
+check("attack: one set below the range gets the rep", attackOf(did(100, 1, 5, 5, 4)), ["reps", 100, [5, 5, 5]]);
+check("attack: one rep in total more, the first sets ahead", [[5, 5, 5], [6, 5, 5], [7, 5, 5], [7, 6, 5], [8, 6, 5], [8, 7, 5]].map((r) => attackOf(did(100, 1, ...r))[2].join()), ["6,5,5", "7,5,5", "7,6,5", "8,6,5", "8,7,5", "8,7,6"]);
+check("attack: 8, 7 and 6 reps earn the next weight", attackOf(did(100, 1, 8, 7, 6)), ["up", 102.5, [5, 5, 5]]);
+check("attack: more reps for sets that had more left", attackOf([...did(100, 4, 5), ...did(100, 1, 5, 5)]), ["reps", 100, [7, 5, 5]]);
+check("attack: a next weight that is still too heavy waits for more reps", attackOf(did(20, 1, 8, 8, 8), { increment: 6 }), ["reps", 20, [9, 8, 8]]);
+check("attack: above the range it goes for the weight", attackOf(did(32, 0, 16, 16, 16), { increment: 4 }, { reps: [8, 12], rir: [0, 1] })[1], 36);
+check("attack: never less than the body", attackOf(did(0, 0, 4, 3, 3), { load: "add" }).slice(0, 2), ["reps", 0]);
+check("attack: with help, too hard means more of it", attackOf(did(20, 0, 5, 3, 3), { load: "subtract" })[1] > 20, true);
+{
+  // A lifter with a steady strength who gets tired a little per set, and grows 0.4% per workout.
+  let sets = did(102.5, 0, 5, 4, 4), max = 123;
+  const seen = [];
+  for (let n = 0; n < 40; n++) {
+    const p = planExercise({ ex: { load: "none", increment: 2.5 }, target: { reps: [5, 8], rir: [1, 2] }, history: [{ date: new Date(2026, 11, 20), sets }], nSets: 3, today: new Date(2026, 11, 24), bodyweight: 80, attack: true });
+    max *= 1.004;
+    sets = p.sets.map((s, i) => { const can = Math.floor(30 * ((max * (1 - 0.02 * i)) / s.kg - 1)); return { kg: s.kg, reps: Math.max(1, Math.min(s.reps, can)), rir: Math.max(0, Math.min(4, can - s.reps)) }; });
+    seen.push([p.sets[0].kg, ...sets.map((s) => s.reps)].join(" "));
+  }
+  window.SEEN = seen;
+  check("attack: over many workouts the weight climbs and most sets stay in the range", [sets[0].kg >= 110, seen.filter((x) => x.split(" ").slice(1).some((r) => +r < 5)).length <= 4], [true, true]);
+}
+check("attack: without weights about 5% more reps in total", [[7, 6, 5], [8, 6, 5], [8, 7, 5], [20, 20, 20]].map((r) => attackOf(did(0, 0, ...r), { increment: 0 })[2].join()), ["8,6,5", "8,7,5", "8,7,6", "21,21,21"]);
 check("attack: a rep more without weights", attackOf(did(0, 0, 20, 20), { increment: 0 }), ["reps", 0, [21, 21]]);
 check("track record: heaviest first, however few the reps", trackOf(trackRecord(lifts([1, [100, 5], [105, 2]], [5, [110, 1], [100, 6]], [9, [90, 8]], [12, [110, 3]], [15, [115, 0]]), { load: "none" })),
   ["kg", [105, 110, 90, 110], [[105, 2, 0, null], [110, 1, 5, 3]]]);
@@ -292,7 +312,7 @@ check("rest: after the last warm-up, the working-set rest", after(entries(["WWs"
 check("rest: between warm-ups, the warm-up rest", after(entries(["Ww"]), 0, 0), { focus: { e: 0, s: 1 }, rest: 60 });
 check("rest: after the last working set, the next exercise's warm-up rest", after(entries(["S"], ["ws"]), 0, 0), { focus: { e: 1, s: 0 }, rest: 60 });
 check("rest: after the last working set, the next exercise's working set takes this exercise's rest", after(entries(["S"], ["s"]), 0, 0), { focus: { e: 1, s: 0 }, rest: 90 });
-check("rest: nothing left", after(entries(["S"]), 0, 0), null);
+check("rest: also after the very last set", [after(entries(["S"]), 0, 0).focus, after(entries(["S"]), 0, 0).rest > 0], [null, true]);
 check("rest: a drop set follows at once", after(entries(["Sd"]), 0, 0), { focus: { e: 0, s: 1 }, rest: 10 });
 check("superset: the first exercise hands over after the short rest", after(entries(["Ss", true], ["ss"]), 0, 0), { focus: { e: 1, s: 0 }, rest: 45 });
 check("superset: the second exercise hands back after the short rest", after(entries(["Ss", true], ["Ss"]), 1, 0), { focus: { e: 0, s: 1 }, rest: 45 });
@@ -429,6 +449,8 @@ check("settings: an unknown sound falls back to the bell", cleanSettings({ sound
   const planned = state.library.splits.flatMap((s) => s.days.filter((d) => !d.ref)).flatMap((d) => ids(d.id));
   check("avoid: no built-in day plans an avoided exercise", planned.filter((id) => !id || DEFAULT_AVOID.includes(id)), []);
   check("avoid: every slot still has an exercise of its own", state.library.splits.flatMap((s) => s.days.filter((d) => !d.ref)).every((d) => new Set(ids(d.id)).size === d.slots.length), true);
+  check("avoid: every muscle keeps an exercise to suggest", [...MUSCLES, ...MINOR_MUSCLES].filter((m) => ![...state.library.exercises.values()].some((x) => x.muscle === m && !DEFAULT_AVOID.includes(x.id))), []);
+  check("avoid: no built-in day picks one with a low priority", planned.filter((id) => LOW_PRIORITY.has(id)), []);
   check("avoid: the default list holds only known exercises", DEFAULT_AVOID.filter((id) => !state.library.exercises.has(id)), []);
   check("cardio: a possible peak heart rate is kept", cleanCardio([{ kind: "boxing", min: 45, bpm: "172" }, { kind: "padel", min: 9, bpm: 900 }]), [{ kind: "boxing", min: 45, bpm: 172 }, { kind: "padel", min: 9 }]);
   check("cardio: known kinds with a minute or more", cleanCardio([{ kind: "boxing", min: 45.4 }, { kind: "chess", min: 10 }, { kind: "padel", min: 0 }]), [{ kind: "boxing", min: 45 }]);

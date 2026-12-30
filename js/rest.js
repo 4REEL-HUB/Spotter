@@ -48,7 +48,7 @@ export function firstOpen(list, from = 0) {
 
 /**
  * The set to log after set s of entry e (already marked done) and the rest before it, as
- * {focus, rest} with rest in seconds, or null when nothing is left. The rest follows the set that
+ * {focus, rest} with rest in seconds, and a focus of null when nothing is left. The rest follows the set that
  * comes next:
  *  - a finisher set follows its set directly, also inside a superset;
  *  - a superset starts with the warm-ups of the first exercise, then those of the second, each
@@ -81,6 +81,7 @@ export function afterSet(list, e, s, rests) {
   }
 
   const focus = firstOpen(list, e);
-  if (!focus) return null;
+  // After the very last set there is a rest too, before whatever comes next.
+  if (!focus) return { focus: null, rest: set.warmup ? rests.warmup : rests.of(entry.ex) };
   return { focus, rest: list[focus.e].sets[focus.s].warmup ? rests.warmup : rests.of(entry.ex) };
 }

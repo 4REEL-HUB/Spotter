@@ -45,8 +45,8 @@ export const isSprint = (ex) => ex?.pattern === "sprint";
 export const isCarry = (ex) => ex?.pattern === "carry";
 /** Exercises whose sets have a distance. */
 export const byDistance = (ex) => isSprint(ex) || isCarry(ex);
-/** The distance of a first carry, in meters. */
-export const CARRY_M = 30;
+/** The steps of a first carry. Its sets hold their steps in `dist`, where a sprint holds its meters. */
+export const CARRY_STEPS = 40;
 /** The distance of a first sprint, in meters. */
 export const SPRINT_M = 50;
 /** Whether an exercise is only ever done with the body, such as a crunch: its sets have no weight to enter,
@@ -56,7 +56,7 @@ export const bodyOnly = (ex) => ex?.equipment === "bodyweight" && ex.load === "n
 /** Whether an exercise is a pull-up of any kind with the body, which warms up on the lat pulldown. */
 export const isPullUp = (ex) => ex?.pattern === "vertical-pull" && ex.equipment === "bodyweight";
 /** A new set of an exercise in the log. */
-export const blankSet = (ex) => (isSprint(ex) ? { kg: 0, reps: 1, dist: SPRINT_M } : isCarry(ex) ? { kg: 0, reps: 1, dist: CARRY_M } : { kg: 0, reps: 8 });
+export const blankSet = (ex) => (isSprint(ex) ? { kg: 0, reps: 1, dist: SPRINT_M } : isCarry(ex) ? { kg: 0, reps: 1, dist: CARRY_STEPS } : { kg: 0, reps: 8 });
 
 export const MUSCLES = ["chest", "back", "shoulders", "biceps", "triceps", "quads", "hamstrings", "glutes"];
 /** Muscles that the built-in days train only indirectly or not at all; direct work is optional. */

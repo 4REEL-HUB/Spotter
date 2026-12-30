@@ -92,11 +92,11 @@ function card(entry, e) {
     const type = typeOf(set);
     const next = state.active.focus?.e === e && state.active.focus?.s === s;
     const field = (name, value, label) => `<input class="cell num ${isUntouched(set, name) ? "fresh" : ""}" inputmode="decimal" enterkeyhint="done" value="${value ?? ""}"
-      placeholder="${{ kg: "kg", reps: "reps", dist: "m" }[name]}" aria-label="${label}" data-change="set-field" data-e="${e}" data-s="${s}" data-field="${name}">`;
+      placeholder="${{ kg: "kg", reps: "reps", dist: carry ? "steps" : "m" }[name]}" aria-label="${label}" data-change="set-field" data-e="${e}" data-s="${s}" data-field="${name}">`;
     return `
       <div class="set ${type ? `t-${type}` : ""} ${set.done ? "done" : ""} ${next ? "next" : ""}" data-swipe>
         <button class="set-type" data-action="set-type" data-e="${e}" data-s="${s}" aria-label="Change set type">${LABEL[type] ?? ++n}</button>
-        ${carry ? `${field("dist", set.dist, "Distance in meters")}<span class="times">m</span>${field("kg", set.kg == null ? null : fmtKg(set.kg), "Weight in kg")}<span class="unit one">kg</span>` : sprint ? `${field("dist", set.dist, "Distance in meters")}<span class="unit">m</span>` : `${field("reps", set.reps, "Reps")}${bodyOnly(ex) && !set.kg ? `<span class="unit two">${HOLDS.has(entry.ex) ? "sec" : "reps"}</span>` : `<span class="times">×</span>${field("kg", set.kg == null ? null : fmtLoad(set.kg, set.as ? null : ex), ex.load === "add" && !set.as ? "Added weight in kg" : "Weight in kg")}`}
+        ${carry ? `${field("dist", set.dist, "Steps")}<span class="times">×</span>${field("kg", set.kg == null ? null : fmtKg(set.kg), "Weight in kg")}<span></span>` : sprint ? `${field("dist", set.dist, "Distance in meters")}<span class="unit">m</span>` : `${field("reps", set.reps, "Reps")}${bodyOnly(ex) && !set.kg ? `<span class="unit two">${HOLDS.has(entry.ex) ? "sec" : "reps"}</span>` : `<span class="times">×</span>${field("kg", set.kg == null ? null : fmtLoad(set.kg, set.as ? null : ex), ex.load === "add" && !set.as ? "Added weight in kg" : "Weight in kg")}`}
         ${set.as ? `<span class="on-other">${esc(onOther(exercise(set.as).name))}</span>` : type ? "<span></span>" : `<button class="rir-btn" data-action="rir-step" data-e="${e}" data-s="${s}">RIR ${set.rir ?? "–"}${set.rir === 4 ? "+" : ""}</button>`}`}
         <button class="tick" data-action="tick" data-e="${e}" data-s="${s}" aria-label="${set.done ? "Undo set" : "Log set"}">${set.done ? icon.check : ""}</button>
         <button class="swipe-del" data-action="remove-set" data-e="${e}" data-s="${s}">Delete</button>
@@ -107,7 +107,7 @@ function card(entry, e) {
       <div class="ex-head">
         <div class="row" style="gap:8px">
           <button class="grip" data-drag=".ex-card" data-drag-action="move-ex" aria-label="Drag to reorder">${icon.grip}</button>
-          <div class="eyebrow grow">${esc(slot?.name ? slotLabel(slot, entry.ex) : ex.muscle)} · ${sprint ? plural(work, "sprint") : carry ? plural(work, "walk") : `${work} sets · ${target.reps.join("–")} reps @ RIR ${target.rir.join("–")}`}</div>
+          <div class="eyebrow grow">${esc(slot?.name ? slotLabel(slot, entry.ex) : ex.muscle)} · ${sprint ? plural(work, "sprint") : carry ? plural(work, "set") : `${work} sets · ${target.reps.join("–")} reps @ RIR ${entry.plan?.allOut ? entry.plan.rir : target.rir.join("–")}`}</div>
           <button class="icon-btn" data-action="ex-menu" data-e="${e}" aria-label="Exercise options">${icon.more}</button>
         </div>
         <div class="row name-row">${starMark(entry.ex)}<button class="name" data-action="alts" data-e="${e}">${esc(ex.name)} ${icon.down}</button></div>
@@ -116,10 +116,20 @@ function card(entry, e) {
         ${reasonHtml(entry, last)}
         ${changeHint(entry, e, slot)}
       </div>
+      ${carry && work ? `<div class="set-head small muted" aria-hidden="true"><span></span><span>steps</span><span></span><span>kg</span></div>` : ""}
       ${rows}
-      <button class="add-set" data-action="add-set" data-e="${e}">+ ${sprint ? "Sprint" : carry ? "Walk" : "Set"}</button>
+      <div class="row add-row"><button class="add-set" data-action="add-set" data-e="${e}">+ ${sprint ? "Sprint" : "Set"}</button>
+        ${sprint || carry || HOLDS.has(entry.ex) ? "" : `<span class="total-reps small muted num" data-total="${e}">${totalReps(entry)}</span>`}</div>
       ${entry.note ? `<div class="small muted" style="padding:0 16px 14px">${esc(entry.note)}</div>` : ""}
     </section>`;
+}
+
+/** The reps of the working sets logged so far, out of all that are planned. */
+function totalReps(entry) {
+  const work = entry.sets.filter((s) => !s.warmup && !s.type);
+  const sum = (sets) => sets.reduce((a, s) => a + (s.reps || 0), 0);
+  const done = work.filter((s) => s.done);
+  return done.length === work.length ? `<b>${sum(work)}</b> reps in total` : `<b>${sum(done)}</b> of ${sum(work)} reps`;
 }
 
 const PUSH_LABEL = { attack: "Attack", comeback: "Back on top" };
@@ -132,11 +142,12 @@ function goalSwitch(entry, e) {
   return `<button class="goal ${pushed(entry) ? "attack" : ""}" role="switch" aria-checked="${pushed(entry)}" aria-label="${label}" data-action="goal" data-e="${e}"><span>Maintenance</span><span>${label}</span></button>`;
 }
 
-/** What the plan does with last time, and while the goal is the advised one, why. */
+/** What the plan does with last time, and then what to do in the last set of an attack, or else while the goal is the
+ *  advised one, why. */
 function reasonHtml({ plan, goal, advised, why }, last) {
   if (!last) return plan.reason ? `<div class="reason mode-${plan.mode}">${esc(plan.reason)}</div>` : "";
   const what = plan.reason ? `<span class="mode-${plan.mode}">${esc(plan.reason)}</span>` : "Same as last time";
-  return `<div class="reason muted">${what}${why && goal === advised ? ` · ${esc(why)}` : ""}</div>`;
+  return `<div class="reason muted">${what}${plan.allOut ? ` · last set: as many as you can` : why && goal === advised ? ` · ${esc(why)}` : ""}</div>`;
 }
 
 const inWorkout = () => state.active.exercises.map((x) => x.ex);
@@ -182,6 +193,8 @@ function showValues(e) {
       el.classList.toggle("fresh", isUntouched(set, field));
     }
   });
+  const total = document.querySelector(`[data-total="${e}"]`);
+  if (total) total.innerHTML = totalReps(state.active.exercises[e]);
 }
 
 // The check mark logs a set with the values shown, and a second tap undoes it. A set still
@@ -229,7 +242,7 @@ actions["rir-step"] = async (d) => {
   const set = setAt(d);
   const pick = await choose("Reps in reserve", RIR_LABEL.map((label, i) => ({ key: String(i), label, on: set.rir === i })));
   if (pick == null) return "keep";
-  set.rir = +pick;
+  Object.assign(set, { rir: +pick, rirEdited: true });
   return saved(d);
 };
 actions.goal = ({ e }) => {

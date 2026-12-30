@@ -59,7 +59,7 @@ export function alertsOf(active, touched, now = Date.now()) {
     const next = active.focus && active.exercises[active.focus.e];
     const set = next?.sets[active.focus.s];
     list.push({ at: active.rest.endsAt, tag: "rest", title: "Rest is over",
-      body: next ? `Next: ${exercise(set?.as ?? next.ex).name}${set?.kg != null ? `, ${set.dist ? `${set.dist} m` : `${set.reps} × ${fmtKg(set.kg)} kg`}` : ""}` : "" });
+      body: next ? `Next: ${exercise(set?.as ?? next.ex).name}${set?.kg != null ? `, ${set.dist ? (set.kg ? `${set.dist} steps × ${fmtKg(set.kg)} kg` : `${set.dist} m`) : `${set.reps} × ${fmtKg(set.kg)} kg`}` : ""}` : "" });
   }
   if (!active.cardio?.some((c) => c.end == null)) {
     for (const min of IDLE_MINUTES) {

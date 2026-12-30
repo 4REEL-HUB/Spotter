@@ -15,13 +15,24 @@ import { afterSet, firstOpen as firstOpenIn } from "./rest.js";
 import { carryDown } from "./carry.js";
 import { toggleLink, moveLinked, removeLinked } from "./reorder.js";
 import { restChanged } from "./push.js";
-import { isSprint, isCarry, isPullUp, byDistance, SPRINT_M, CARRY_M } from "./library.js";
+import { isSprint, isCarry, isPullUp, byDistance, SPRINT_M, CARRY_STEPS } from "./library.js";
 import { cleanCardio, minutesOf, mixedList } from "./cardio.js";
 
 export const suggestedTemplateId = () => nextTemplateId(rotation(), state.sessions);
 
 /** Exercises that are held: their reps are seconds. */
 export const HOLDS = new Set(["plank", "side-plank"]);
+
+/** Patterns that load the lower back, where a set never goes to failure. */
+const LOADS_BACK = new Set(["hinge", "squat", "leg-press"]);
+
+/** Give the open working sets of an attack their reps in reserve: none in the last set, which goes all out. A
+ *  choice made by hand stays. */
+function setReserve(entry) {
+  if (!entry.plan?.allOut) return;
+  const work = entry.sets.filter(isWorking);
+  work.forEach((s, i) => { if (!s.done && !s.rirEdited) s.rir = i === work.length - 1 ? 0 : entry.plan.rir; });
+}
 
 /** How many exercises of the workout in progress are attacked, leaving out entry `except`. */
 const attacksToday = (except = -1) => (state.active?.exercises ?? []).filter((x, e) => e !== except && x.goal === "attack").length;
@@ -36,12 +47,12 @@ export function adviceFor(id, attacks = attacksToday()) {
 /** Today's plan for a carry: last time's weight, a step more, or less on the first day back. */
 function planCarry(id, nSets, goal, advice) {
   const last = state.index.get(id)?.at(-1)?.sets, step = exercise(id).increment || 1;
-  if (!last) return { mode: "new", rir: null, reason: "New exercise: choose a weight you can hold all the way", sets: Array.from({ length: nSets }, () => ({ kg: null, reps: 1, dist: CARRY_M })) };
+  if (!last) return { mode: "new", rir: null, reason: "New exercise: choose a weight you can hold for all the steps", sets: Array.from({ length: nSets }, () => ({ kg: null, reps: 1, dist: CARRY_STEPS })) };
   const easy = goal === "comeback" && advice.away;
   const weight = (kg) => (easy ? Math.max(Math.min(kg, step), Math.floor((kg * 0.8) / step) * step) : goal === "maintain" ? kg : kg + step);
-  const sets = Array.from({ length: nSets }, (_, i) => { const s = last[Math.min(i, last.length - 1)]; return { kg: weight(s.kg), reps: 1, dist: s.dist || CARRY_M }; });
+  const sets = Array.from({ length: nSets }, (_, i) => { const s = last[Math.min(i, last.length - 1)]; return { kg: weight(s.kg), reps: 1, dist: s.dist || CARRY_STEPS }; });
   return { mode: easy ? "return" : goal === "maintain" ? "same" : "up", rir: null, sets,
-    reason: easy ? `An easy start: ${fmtKg(sets[0].kg)} kg` : goal === "maintain" ? "" : `+${fmtKg(step)} kg over the same distance` };
+    reason: easy ? `An easy start: ${fmtKg(sets[0].kg)} kg` : goal === "maintain" ? "" : `+${fmtKg(step)} kg for the same steps` };
 }
 
 /** Today's plan for an exercise, with nSets working sets, for a goal: by default the one advised. A new
@@ -58,6 +69,9 @@ export function planFor(id, nSets, goal = undefined, advice = adviceFor(id)) {
   const input = { ex, target: targetFor(id), history, nSets, today: new Date(), bodyweight: bodyweight() };
   if (goal === "comeback") return planComeback({ ...input, away: advice.away, old: advice.old });
   const plan = planExercise({ ...input, suggest: goal === "attack", attack: true });
+  // The last set of an attack goes all out, except where the lower back would pay for it.
+  if (goal === "attack" && plan.mode !== "new" && plan.mode !== "return" && !LOADS_BACK.has(ex.pattern)) plan.allOut = true;
+  if (HOLDS.has(id)) plan.reason = plan.reason.replace("reps in total", "seconds in total");
   if (plan.mode !== "new" || !plainBodyweight(id)) return plan;
   const reps = HOLDS.has(id) ? 30 : plan.sets[0].reps;
   return { ...plan, sets: plan.sets.map(() => ({ kg: 0, reps })),
@@ -92,6 +106,8 @@ const atHome = () => Boolean(state.active?.template) && homeOnly(state.active.ex
  *  the reason of the advice, which `advised` holds. */
 const goalParts = (advice) => (advice ? { goal: advice.goal, advised: advice.goal, push: advice.push, why: advice.why } : {});
 
+const planParts = ({ mode, reason, rir, allOut }) => ({ mode, reason, rir, ...(allOut ? { allOut } : {}) });
+
 function entryFor(id, slot, nSets = slot?.sets, attacks = attacksToday(), home = atHome()) {
   const advice = adviceFor(id, attacks);
   nSets ??= usualSets(id, advice?.goal, advice);
@@ -100,15 +116,17 @@ function entryFor(id, slot, nSets = slot?.sets, attacks = attacksToday(), home =
   const warmups = warmup ? warmupsFor(id, plan.sets[0].kg, home) : [];
   const last = plan.sets.at(-1);
   const finisher = slot?.finisher ?? "";
-  return {
+  const entry = {
     ex: id, ...goalParts(advice), slot: slot?.id ?? null, superset: Boolean(slot?.superset), finisher, warmup, note: "",
-    plan: { mode: plan.mode, reason: plan.reason, rir: plan.rir },
+    plan: planParts(plan),
     sets: [
       ...warmups,
       ...plan.sets.map((s) => ({ kg: s.kg, planKg: s.kg, reps: s.reps, planReps: s.reps, ...(s.dist ? { dist: s.dist, planDist: s.dist } : {}), rir: plan.rir, done: false })),
       ...finisherSets(finisher, last.kg, last.reps, exercise(id)).map((s) => ({ ...s, done: false })),
     ],
   };
+  setReserve(entry);
+  return entry;
 }
 
 /** Start a training day or template, or an empty workout when templateId is null. */
@@ -148,6 +166,7 @@ export const adaptive = () => !template(state.active.template)?.custom;
  * Open finisher sets follow the last working set. Sets whose weight was edited keep it.
  */
 function replan(entry) {
+  setReserve(entry);
   const ex = exercise(entry.ex);
   const range = targetFor(entry.ex);
   // A plan with less in reserve than the target does not make the next sets lighter when it is met.
@@ -190,9 +209,9 @@ export async function setGoal(e, goal) {
     const { kg, reps } = plan.sets[i];
     if (!s.edited) Object.assign(s, { kg, planKg: kg });
     if (!s.repsEdited) Object.assign(s, { reps, planReps: reps });
-    s.rir = plan.rir;
+    if (!s.rirEdited) s.rir = plan.rir;
   });
-  entry.plan = { mode: plan.mode, reason: plan.reason, rir: plan.rir };
+  entry.plan = planParts(plan);
   const warm = entry.sets.filter((s) => s.warmup);
   if (warm.length && warm.every(untouched) && work.length) {
     entry.sets = [...warmupsFor(entry.ex, work[0].kg), ...entry.sets.filter((s) => !s.warmup)];
@@ -251,8 +270,8 @@ export async function logSet(e, s) {
   replan(entry);
   const { settings } = state;
   const next = afterSet(state.active.exercises, e, s, { warmup: settings.restWarmup, superset: settings.restSuperset, of: restFor });
-  state.active.focus = next?.focus ?? null;
-  state.active.rest = next ? { endsAt: Date.now() + next.rest * 1000, total: next.rest } : null;
+  state.active.focus = next.focus;
+  state.active.rest = { endsAt: Date.now() + next.rest * 1000, total: next.rest };
   restChanged();
   await saveActive();
 }
@@ -352,6 +371,7 @@ export function addSet(e) {
   if (!entry.sets.length && byDistance(exercise(entry.ex))) state.active.exercises[e].sets = entryFor(entry.ex, null, 1).sets;
   else addWorkingSet(entry, ({ kg = null, reps, rir, dist }) => (
     { kg, planKg: kg, reps, planReps: reps, ...(dist ? { dist, planDist: dist } : {}), rir: dist ? null : rir ?? 1, done: false }));
+  setReserve(entry);
   state.active.focus = firstOpen(e);
   return saveActive();
 }

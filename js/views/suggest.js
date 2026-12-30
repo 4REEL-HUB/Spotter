@@ -3,12 +3,12 @@
 // under it.
 //
 // The stack starts with the muscles that had the fewest sets in the last 7 days and today's plan
-// together, those trained longest ago first. A muscle trained today or yesterday comes after the rested
-// ones. Each round of cards has one exercise per muscle, the one used most. The button in the corner of a card
+// together, those trained longest ago first. A muscle trained yesterday, or helping today, comes after the
+// rested ones, and one that this workout trains itself comes after everything else. Each round of cards has one exercise per muscle, the one used most. The button in the corner of a card
 // changes it for the next exercise of the same muscle, round and round.
 
 import { state, exercise, saveActive } from "../state.js";
-import { favorites, avoided, byUse, plainBodyweight } from "../program.js";
+import { LOW_PRIORITY, favorites, avoided, byUse, plainBodyweight } from "../program.js";
 import { muscleStats, muscleShares } from "../history.js";
 import { MUSCLES, MINOR_MUSCLES, isSprint } from "../library.js";
 import { addExercise, removeExercise, planFor } from "../workout.js";
@@ -33,20 +33,25 @@ export function favoritesHtml() {
       const added = inWorkout().includes(id);
       const [first] = planFor(id, 3).sets;
       return `<button class="btn ${added ? "added" : ""}" data-action="add-favorite" data-id="${id}" aria-pressed="${added}"><span>${starMark(id)} ${esc(exercise(id).name)}</span>
-        <span class="small muted num">${added ? "Added" : first.kg == null ? "New" : isSprint(exercise(id)) ? `${first.dist} m` : first.dist ? `${first.dist} m × ${fmtKg(first.kg)} kg` : first.kg ? `${first.reps} × ${fmtLoad(first.kg, exercise(id))} kg` : `${first.reps} reps`}</span></button>`;
+        <span class="small muted num">${added ? "Added" : first.kg == null ? "New" : isSprint(exercise(id)) ? `${first.dist} m` : first.dist ? `${first.dist} steps × ${fmtKg(first.kg)} kg` : first.kg ? `${first.reps} × ${fmtLoad(first.kg, exercise(id))} kg` : `${first.reps} reps`}</span></button>`;
     }).join("")}</div>`;
 }
 
 /** The suggestions, first one first, as {id, why, others}, where `others` tells whether its muscle has more to change to. With `below`, only for muscles under that many sets. */
 export function suggestions({ below = Infinity, bodyweightOnly = false } = {}) {
   const stats = muscleStats(state.sessions, state.library, new Date());
-  const planned = new Map();
+  const planned = new Map(), logged = new Map(), direct = new Set();
   for (const x of state.active.exercises) {
-    for (const [m, share] of muscleShares(x.ex, state.library)) planned.set(m, (planned.get(m) ?? 0) + share * x.sets.filter((s) => !s.warmup).length);
+    for (const [m, share] of muscleShares(x.ex, state.library)) {
+      const work = x.sets.filter((s) => !s.warmup);
+      planned.set(m, (planned.get(m) ?? 0) + share * work.length);
+      logged.set(m, (logged.get(m) ?? 0) + share * work.filter((s) => s.done).length);
+      if (share >= 1 && work.length) direct.add(m);
+    }
   }
   const muscles = [...MUSCLES, ...MINOR_MUSCLES].map((m) => {
     const s = stats.get(m), today = planned.get(m) ?? 0;
-    return { m, sets7: s?.sets7 ?? 0, sets: (s?.sets7 ?? 0) + today, last: s?.last, days: s?.daysSince ?? Infinity, tired: today > 0 || (s?.daysSince ?? 9) <= 1 };
+    return { m, sets7: (s?.sets7 ?? 0) + (logged.get(m) ?? 0), direct: direct.has(m), sets: (s?.sets7 ?? 0) + today, last: s?.last, days: s?.daysSince ?? Infinity, tired: today > 0 || (s?.daysSince ?? 9) <= 1 };
   }).filter((x) => x.sets < below).sort((a, b) => a.tired - b.tired || a.sets - b.sets || (a.days === b.days ? 0 : b.days - a.days));
   const out = [...inWorkout(), ...(state.active.template ? [] : usable())];
   const skipped = state.active.skipped ?? [];
@@ -54,10 +59,16 @@ export function suggestions({ below = Infinity, bodyweightOnly = false } = {}) {
   const lists = muscles.map((x) => [x, [...state.library.exercises.values()]
     .filter((e) => e.muscle === x.m && !isSprint(e) && !avoided(e.id) && !out.includes(e.id) && (!bodyweightOnly || plainBodyweight(e.id)))
     .map((e) => e.id).sort(order)]);
+  // One with a low priority comes third in its muscle at the earliest.
+  for (const [, ids] of lists) for (const id of ids.filter((x) => LOW_PRIORITY.has(x))) {
+    ids.splice(ids.indexOf(id), 1);
+    ids.splice(2, 0, id);
+  }
   // An exercise that was changed for another goes to the end of its muscle.
   for (const [, ids] of lists) for (const id of state.active.swapped ?? []) if (ids.includes(id)) ids.push(...ids.splice(ids.indexOf(id), 1));
   const why = ({ m, sets7, last }) => `${cap(m)}: ${sets7 ? `${fmtKg(sets7)} ${sets7 === 1 ? "set" : "sets"} in 7 days` : last ? `last trained ${ago(last)}` : "not trained yet"}`;
-  return Array.from({ length: ROUNDS }, (_, r) => lists.filter(([, ids]) => ids[r]).map(([x, ids]) => ({ id: ids[r], why: why(x), others: ids.slice(r + 1).some((id) => !skipped.includes(id)) }))).flat()
+  const rounds = (of) => Array.from({ length: ROUNDS }, (_, r) => of.filter(([, ids]) => ids[r]).map(([x, ids]) => ({ id: ids[r], why: why(x), others: ids.slice(r + 1).some((id) => !skipped.includes(id)) }))).flat();
+  return [...rounds(lists.filter(([x]) => !x.direct)), ...rounds(lists.filter(([x]) => x.direct))]
     .filter(({ id }) => !skipped.includes(id));
 }
 

@@ -6,8 +6,8 @@ import { RETURN_AFTER_DAYS, daysBetween } from "./progression.js";
 import { setE1rm } from "./history.js";
 import { isCarry, isSprint } from "./library.js";
 
-/** Days between two attacks: about once a week, so that a new level can settle in between. */
-export const ATTACK_EVERY = 7;
+/** Days between two attacks: they are small steps with reps in reserve, so recovering from the last one is enough. */
+export const ATTACK_EVERY = 3;
 /** Attacks that one workout has room for. */
 export const ATTACKS_PER_WORKOUT = 3;
 /** An exercise has a rhythm with two workouts in this many days. */
@@ -59,7 +59,9 @@ export function advise({ entries, ex, bodyweight, today, fresh = null, attacks =
   const attacked = (e, i) => (e.goal ? e.goal !== "maintain" : i > 0 && level[i] > level[i - 1] + 1e-9);
   const last = list.findLastIndex(attacked);
   const days = last < 0 ? null : daysBetween(list[last].date, today);
-  if (last > 0 && last === list.length - 1 && level[last] < level[last - 1] - 1e-9) return maintain("give your last attack time to settle");
+  // An attack at the same weight with less than before. A new weight starts with fewer reps by itself.
+  const top = (e) => Math.max(...e.sets.map((s) => s.kg ?? 0));
+  if (last > 0 && last === list.length - 1 && top(list[last]) === top(list[last - 1]) && level[last] < level[last - 1] - 1e-9) return maintain("give your last attack time to settle");
   if (days != null && days < ATTACK_EVERY) return maintain(days ? `you attacked ${days === 1 ? "yesterday" : `${days} days ago`}` : "you already attacked today");
   if (attacks >= ATTACKS_PER_WORKOUT) return maintain(`${attacks} attacks are plenty for one workout`);
   return { goal: "attack", push: "attack", why: days == null ? "time for a step up" : `${days > 20 ? weeks(days) : `${days} days`} since your last attack` };

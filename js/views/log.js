@@ -24,7 +24,7 @@ const time = (d) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit
 function setText(s, ex) {
   if (!s) return "";
   if (sprintSet(s)) return `${s.dist} m`;
-  if (carrySet(s)) return `${s.dist} m × ${fmtKg(s.kg)} kg`;
+  if (carrySet(s)) return `${s.dist} steps × ${fmtKg(s.kg)} kg`;
   if (!s.kg) return `${s.reps} reps`;
   return `${s.reps} × ${ex?.load === "add" ? "+" : ex?.load === "subtract" ? "−" : ""}${fmtKg(s.kg)} kg`;
 }
@@ -193,7 +193,7 @@ function viewCard(e, prs) {
   const rows = e.sets.map((x) => `
     <div class="set static ${x.warmup ? "warm" : ""} ${x.type ? "fin" : ""}"><div class="set-main">
       <span class="idx">${setLabel(x) ?? ++n}</span>
-      <span class="val num">${sprintSet(x) ? `${x.dist} m` : carrySet(x) ? `${x.dist} m × ${fmtKg(x.kg)} kg` : x.kg ? `${x.reps} × ${fmtLoad(x.kg, x.as ? null : ex)} kg` : `${x.reps} reps`}</span>
+      <span class="val num">${sprintSet(x) ? `${x.dist} m` : carrySet(x) ? `${x.dist} steps × ${fmtKg(x.kg)} kg` : x.kg ? `${x.reps} × ${fmtLoad(x.kg, x.as ? null : ex)} kg` : `${x.reps} reps`}</span>
       <span class="rir">${x.as ? esc(onOther(exercise(x.as)?.name ?? "")) : x.rir != null ? `RIR ${x.rir}` : ""}</span>
       <span class="e1rm num">${ex && !byDistance(ex) && !bodyOnly(ex) && !x.warmup && !x.type ? `1RM ${Math.round(setE1rm(x, ex, bodyweight()))}` : ""}</span>
     </div></div>`).join("");
@@ -218,7 +218,7 @@ function setRows(e, i) {
   return e.sets.map((x, s) => `
     <div class="edit-set">
       <button class="idx-btn ${x.warmup ? "warm" : ""} ${x.type ? "fin" : ""}" data-action="s-type" data-e="${i}" data-s="${s}" aria-label="Change set type">${setLabel(x) ?? ++n}</button>
-      ${isCarry(exercise(e.ex)) ? `${field(s, "dist", x.dist)}<span class="muted">m</span>${field(s, "kg", x.kg)}<span class="unit two muted">kg</span>`
+      ${isCarry(exercise(e.ex)) ? `${field(s, "dist", x.dist)}<span class="muted">×</span>${field(s, "kg", x.kg)}<span class="unit two muted">steps × kg</span>`
         : isSprint(exercise(e.ex)) ? `${field(s, "dist", x.dist)}<span class="unit muted">m</span>`
         : x.as ? `${field(s, "reps", x.reps)}<span class="muted">×</span>${field(s, "kg", x.kg)}<span class="unit two muted">kg · ${esc(onOther(exercise(x.as)?.name ?? ""))}</span>`
         : bodyOnly(exercise(e.ex)) && !x.kg ? `${field(s, "reps", x.reps)}<span class="unit three muted">reps · RIR</span>${field(s, "rir", x.rir)}`

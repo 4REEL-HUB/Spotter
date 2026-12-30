@@ -90,6 +90,7 @@ lying-leg-curl-machine,Lying Leg Curl (Machine),hamstrings,leg-curl,machine,none
 nordic-hamstring-curl,Nordic Hamstring Curl,hamstrings,leg-curl,bodyweight,add,0,
 hip-thrust-barbell,Hip Thrust (Barbell),glutes,hip-thrust,barbell,none,2.5,
 lateral-band-walk,Lateral band walk,glutes,hip-abduction,band,none,0,
+deadlift-dumbbell,Deadlift (Dumbbell),hamstrings,hinge,dumbbell,none,4,Dumbbell Deadlift,grip:0.5
 deadlift-bodyweight,Deadlift (Bodyweight),hamstrings,hinge,bodyweight,none,0,Bodyweight Deadlift
 sprint,Sprint,hamstrings,sprint,bodyweight,none,0,
 standing-calf-raise-bodyweight,Standing Calf Raise (Bodyweight),calves,calf-raise,bodyweight,none,0,
