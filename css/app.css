@@ -587,6 +587,25 @@ details.more > summary { padding: 4px; font-weight: 650; font-size: 14px; color:
   25%, 100% { background-position: 0% 0; }
 }
 @media (prefers-reduced-motion: reduce) { .last-workout.shines > * { animation: none; } }
+/* The metrics of an exercise: each a tile that shows itself in the graph when tapped. Its three columns are
+   equally wide with their text in the middle, so they look evenly spaced whatever is in them. */
+.records { display: grid; gap: 8px; margin: 12px 0; }
+.records-row { display: block; width: 100%; padding: 12px 6px 14px; border: 2px solid transparent; border-radius: var(--radius); background: var(--surface); text-align: center; }
+.records-row.on, .stat.on { border-color: var(--accent); }
+button.stat { border: 2px solid transparent; text-align: left; }
+.records-title { font-weight: 700; margin-bottom: 8px; }
+.records-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.records-cols > div { min-width: 0; }
+.records-cols > div + div { border-left: 1px solid var(--line); }
+.records-cols span { display: block; font-size: 12px; line-height: 1.4; color: var(--muted); white-space: nowrap; }
+.records-cols b { display: block; font-size: 19px; line-height: 1.3; letter-spacing: -0.02em; white-space: nowrap; }
+.ex-graph { scroll-margin-top: calc(env(safe-area-inset-top) + 64px); }
+.recent-best .pr-title, .recent-best .pr-val { color: var(--up); }
+@media (max-width: 374px) { .records-cols span { font-size: 11px; } }
+@media (max-width: 350px) {
+  .records-cols span { font-size: 10px; }
+  .records-cols b { font-size: 17px; }
+}
 .stats.two .stat b { font-size: 20px; margin: 2px 0; }
 
 /* History */

@@ -7,7 +7,7 @@ import { weeklyStats, weightTrend, weekNumber, trackRecord } from "../history.js
 import { PHASES } from "../program.js";
 import { openSheet, closeSheet } from "./sheet.js";
 import { MUSCLES, MINOR_MUSCLES } from "../library.js";
-import { lineChart, weightChart, barChart, heatmap, rangeStart, rangeChips } from "../charts.js";
+import { lineChart, weightChart, barChart, heatmap, defaultRange, rangeStart, rangeChips } from "../charts.js";
 import { actions, esc, fmtDate, fmtKg, fitName, plural, toast, icon, liftText, liftReps, timesReps } from "../ui.js";
 import { moveItem } from "../reorder.js";
 import { starMark } from "./star.js";
@@ -110,7 +110,7 @@ function strengthSection(now) {
   const tracked = chosenTracked().filter((id) => state.index.has(id));
   if (!tracked.length) return "";
   const pick = tracked.includes(state.ui.progressEx) ? state.ui.progressEx : tracked[0];
-  const range = state.ui.progressRange ?? "1Y";
+  const range = state.ui.progressRange ?? defaultRange(state.index.get(pick).map((x) => x.date), now);
   const day = (d, year) => fmtDate(d, { day: "numeric", month: "short", ...(year ? { year: "numeric" } : {}) });
   const tiles = tracked.map((id) => {
     const { best, measure } = trackRecord(state.index.get(id), exercise(id), freshSince(id));

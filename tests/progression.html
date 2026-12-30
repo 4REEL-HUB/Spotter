@@ -4,10 +4,10 @@
 <pre id="out">running</pre>
 <script type="module">
 import { e1rm, planExercise, planComeback, pulldownWarmups, nextSetWeight, warmupSets, finisherSets, nextTemplateId } from "../js/progression.js";
-import { indexByExercise, sessionRecords, beatsE1rm, stalled, records, muscleShares, weeklyStats, weekNumber, trackRecord, cleanSession, setCount } from "../js/history.js";
+import { indexByExercise, sessionRecords, beatsE1rm, stalled, records, muscleShares, weeklyStats, weekNumber, trackRecord, recentBest, cleanSession, setCount } from "../js/history.js";
 import { cleanCardio, mixedList } from "../js/cardio.js";
 import { patch } from "../js/patch.js";
-import { dateTicks } from "../js/charts.js";
+import { dateTicks, defaultRange } from "../js/charts.js";
 import { advise, freshStartAfter, backOnTop } from "../js/goal.js";
 import { VERSION } from "../js/version.js";
 import { DEFAULT_AVOID, cleanProgram, trainingValue, warmupFor, builtinDays, dayPlan, template, proposeChange } from "../js/program.js";
@@ -126,7 +126,18 @@ check("records: heavier session sets all three", prs.get("b").map((r) => r.kind)
 check("records: a lighter session sets none", prs.has("c"), false);
 const rec = records([{ date: today, sets: [{ kg: 60, reps: 10 }, { kg: 70, reps: 5 }] }], db, 90);
 check("records: heaviest weight for at least 6 reps", rec.reps.get(6).value, 60);
+check("chart: opens with 3 months, or longer when that has no line", [[5, 80], [5, 200], [200, 300], [400, 500], [5]].map((l) => defaultRange(l.map((d) => new Date(2026, 11, 30 - d)), +new Date(2026, 11, 30))), ["3M", "1Y", "1Y", "All", "3M"]);
+{
+  const at = (ex, list) => { const entries = list.map(([days, ...sets], i) => ({ date: new Date(2026, 11, 30 - days), sessionId: `s${i}`, sets: sets.map(([kg, reps]) => ({ kg, reps })) }));
+    const b = recentBest(entries, entries.at(-1).sessionId, ex, 80); return b && [b.kind, Math.round(b.value)]; };
+  const lift = { load: "none" }, body = { load: "add", equipment: "bodyweight" };
+  check("best in 3 months: the lift first, and older workouts do not count", at(lift, [[200, [120, 5]], [40, [90, 5]], [20, [95, 5]], [0, [100, 5]]]), ["lift", 100]);
+  check("best in 3 months: more reps at the same weight", at(lift, [[200, [120, 5]], [20, [100, 5]], [0, [100, 7]]]), ["e1rm", 123]);
+  check("best in 3 months: more reps with the body only", at(body, [[200, [0, 13]], [20, [0, 6]], [0, [0, 8]]]), ["lift", 8]);
+  check("best in 3 months: not when equal, lighter, or with nothing to compare", [at(lift, [[20, [100, 5]], [0, [100, 5]]]), at(lift, [[20, [100, 5]], [0, [90, 5]]]), at(lift, [[200, [80, 5]], [0, [100, 5]]])], [null, null, null]);
+}
 check("records: heaviest weight", rec.heaviest.value, 70);
+check("records: the workout with the most volume, over all its sets", ((r) => [r.workout.value, r.workout.sets.length, r.bestSet.value])(records([[100, 5, 5], [80, 5, 5, 5, 5], [120, 2]].map(([kg, ...reps], i) => ({ date: new Date(2026, 0, 1 + i), sets: reps.map((n) => ({ kg, reps: n })) })), { load: "none" }, 80)), [1600, 4, 500]);
 check("records: the estimated 1RM leaves out the logged RIR",
   records([{ date: today, sets: [{ kg: 100, reps: 5, rir: 3 }] }], barbell, 90).e1rm.value, e1rm(100, 5, 0));
 const beats = (set, logged = [], entries = [{ date: daysAgo(7), sets: [{ kg: 100, reps: 5 }] }]) => beatsE1rm(set, logged, entries, barbell, 90);

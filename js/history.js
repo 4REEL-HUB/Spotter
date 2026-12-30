@@ -105,17 +105,18 @@ export function exerciseSeries(entries, ex, bodyweight) {
 
 /**
  * Records of an exercise: the best estimated one-rep max, the heaviest weight, the set with the
- * most volume, and per rep count r from 1 to 12 the heaviest weight lifted for at least r reps.
- * Each record holds the date it was set.
+ * most volume, the workout with the most volume of the exercise, and per rep count r from 1 to 12 the heaviest weight lifted for at least r reps.
+ * Each record holds the date it was set. The heaviest weight is with the most reps it was lifted for.
  */
 export function records(entries, ex, bodyweight) {
-  const out = { e1rm: null, heaviest: null, bestSet: null, reps: new Map() };
+  const out = { e1rm: null, heaviest: null, bestSet: null, workout: null, reps: new Map() };
   const better = (cur, value) => !cur || value > cur.value;
   for (const { date, sets } of entries) {
+    if (better(out.workout, volumeOf(sets))) out.workout = { value: volumeOf(sets), sets, date };
     for (const s of sets) {
       const est = setE1rm(s, ex, bodyweight);
       if (better(out.e1rm, est)) out.e1rm = { value: est, set: s, date };
-      if (better(out.heaviest, s.kg)) out.heaviest = { value: s.kg, set: s, date };
+      if (better(out.heaviest, s.kg) || (s.kg === out.heaviest.value && s.reps > out.heaviest.set.reps)) out.heaviest = { value: s.kg, set: s, date };
       if (better(out.bestSet, setVolume(s))) out.bestSet = { value: setVolume(s), set: s, date };
       for (let r = 1; r <= Math.min(12, s.reps); r++) if (better(out.reps.get(r), s.kg)) out.reps.set(r, { value: s.kg, date });
     }
@@ -171,6 +172,25 @@ export function trackRecord(entries, ex, fresh = null) {
   }
   const allTime = milestones.reduce((a, b) => (!a || score(b.set) > score(a.set) + 1e-9 ? b : a), null);
   return { measure, sessions, milestones, best: milestones.at(-1) ?? null, allTime };
+}
+
+/**
+ * What a workout did better on an exercise than every other workout of the three months before it, or null:
+ * the lift itself first, else the estimated one-rep max, else the best set volume, as {kind, value, measure}.
+ * Without a workout in those months there is nothing to compare with.
+ */
+export function recentBest(entries, sessionId, ex, bodyweight, days = 91) {
+  const now = entries.find((x) => x.sessionId === sessionId);
+  if (!now) return null;
+  const earlier = entries.filter((x) => x.date < now.date && now.date - x.date <= days * 86400000);
+  if (!earlier.length) return null;
+  const { measure, sessions } = trackRecord([...earlier, now], ex);
+  const lifts = sessions.map((p) => (measure === "help" ? -p.value : p.value));
+  if (sessions.at(-1)?.sessionId === sessionId && lifts.length > 1 && lifts.at(-1) > Math.max(...lifts.slice(0, -1)) + 1e-9) return { kind: "lift", value: sessions.at(-1).value, measure };
+  if (isSprint(ex) || isCarry(ex) || measure === "sec") return null;
+  const best = sessionBest(now.sets, ex, bodyweight), before = earlier.map((x) => sessionBest(x.sets, ex, bodyweight));
+  const kind = ["e1rm", "volume"].find((k) => best[k] > Math.max(...before.map((b) => b[k])) + 1e-9);
+  return kind ? { kind, value: best[kind], measure } : null;
 }
 
 /**

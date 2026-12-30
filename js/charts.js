@@ -27,6 +27,9 @@ const boxed = (svg, latest) => {
 export const RANGES = { "3M": 91, "1Y": 365, All: Infinity };
 /** The first date of a time range, or null for all time. */
 export const rangeStart = (range, now = Date.now()) => (RANGES[range] === Infinity ? null : new Date(now - RANGES[range] * 86400000));
+/** The range a chart opens with: three months, or the first longer one that has the two points a line needs. */
+export const defaultRange = (dates, now = Date.now()) => Object.keys(RANGES)
+  .find((r) => dates.filter((d) => now - d <= RANGES[r] * 86400000).length > 1) ?? "3M";
 /** Chips that pick a time range; the chosen range arrives as data-v of the action. */
 export const rangeChips = (action, current) => Object.keys(RANGES)
   .map((r) => `<button class="chip small ${r === current ? "on" : ""}" data-action="${action}" data-v="${r}">${r}</button>`).join("");

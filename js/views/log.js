@@ -2,8 +2,8 @@
 // session, which can also be edited (see editor.js).
 
 import { state, freshSince, exercise, bodyweight, saveSessions, deleteSession } from "../state.js";
-import { working, volumeOf, bestSet, setCount, setE1rm, sessionBest } from "../history.js";
-import { actions, icon, ask, choose, esc, fmtDate, fmtKg, fmtLoad, onOther, fitName, plural, ordinal, toast, sprintSet, carrySet, RECORD_LABEL } from "../ui.js";
+import { working, volumeOf, bestSet, setCount, setE1rm, sessionBest, recentBest } from "../history.js";
+import { actions, icon, ask, choose, esc, fmtDate, fmtKg, fmtLoad, onOther, fitName, plural, ordinal, toast, sprintSet, carrySet, RECORD_LABEL, LIFT_LABEL, liftText } from "../ui.js";
 import { isSprint, isCarry, byDistance, bodyOnly, blankSet } from "../library.js";
 import { SET_TYPES, SET_TYPE_LABEL, startFresh } from "../program.js";
 import { freshStartAfter } from "../goal.js";
@@ -91,6 +91,18 @@ actions["fresh-all"] = async ({ ids, session }) => {
   for (const id of ids.split(" ")) await startFresh(id, start);
 };
 
+/** The exercises that went better than in any workout of the last three months, except those with a record. */
+function recentBestCard(s, prs) {
+  const lines = [...new Set(s.exercises.map((e) => e.ex))].filter((id) => exercise(id) && !prs.some((r) => r.ex === id)).map((id) => {
+    const best = recentBest(state.index.get(id) ?? [], s.id, exercise(id), bodyweight());
+    if (!best) return "";
+    const text = best.kind === "lift" ? `${{ ...LIFT_LABEL, sprints: "Most sprints" }[best.measure]} ${liftText(best.value, best.measure, exercise(id))}`
+      : `${RECORD_LABEL[best.kind]} ${Math.round(best.value).toLocaleString()} kg`;
+    return `<div class="plan-row"><b class="pr-val">${fitName(exercise(id).name)}</b><span class="num">${text}</span></div>`;
+  }).join("");
+  return lines ? `<section class="card recent-best"><h3 class="pr-title">Best in the last 3 months</h3>${lines}</section>` : "";
+}
+
 /** The screen after finishing a workout: its number, its stats and its records. */
 export function summaryView(id) {
   const s = state.sessions.find((x) => x.id === id);
@@ -112,6 +124,7 @@ export function summaryView(id) {
         <div class="stat"><b class="num">${Math.round(volumeOf(work)).toLocaleString()}</b><span>kg volume</span></div>
       </div>
       ${prs.length ? `<section class="card"><h3 class="pr-title">${plural(prs.length, "personal record")}</h3>${lines}</section>` : ""}
+      ${recentBestCard(s, prs)}
       ${freshCard(s)}
       ${s.cardio ? `<section class="card"><div class="eyebrow">Cardio</div>${cardioLines(s, "plan-row")}</section>` : ""}
       <a class="btn block primary" href="#today">Done</a>

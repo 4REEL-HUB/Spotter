@@ -5,13 +5,13 @@ import { state, freshSince, exercise, pattern, bodyweight, saveProgram } from ".
 import { exerciseCategory, CATEGORY_LABEL, favorites, avoided, toggleAvoid, startFresh } from "../program.js";
 import { star, starMark } from "./star.js";
 import { trainingRows } from "./training.js";
-import { exerciseSeries, records, bestSet, muscleShares, trackRecord } from "../history.js";
+import { exerciseSeries, records, volumeOf, sessionBest, bestSet, muscleShares, trackRecord } from "../history.js";
 import { loadFor, repsFor, effectiveLoad } from "../progression.js";
 import { MUSCLES, MINOR_MUSCLES, isSprint, byDistance } from "../library.js";
-import { lineChart, compact, rangeStart, rangeChips } from "../charts.js";
-import { actions, esc, ago, cap, fmtDate, fmtKg, searchField, setsText, liftText, liftReps, timesReps, plural } from "../ui.js";
+import { lineChart, defaultRange, rangeStart, rangeChips } from "../charts.js";
+import { actions, esc, ago, cap, fmtDate, fmtKg, fmtLoad, searchField, setsText, liftText, liftReps, timesReps, plural, LIFT_LABEL } from "../ui.js";
 
-const METRICS = { e1rm: "Est. 1RM", top: "Heaviest", volume: "Set volume" };
+const METRICS = { e1rm: "Est. 1RM", top: "Heaviest lift", volume: "Set volume" };
 
 export function libraryView() {
   const muscles = ["all", ...MUSCLES, ...MINOR_MUSCLES];
@@ -58,7 +58,7 @@ export function exerciseView(id) {
       <div class="small muted">${esc(pattern(id).label)} · ${esc(e.equipment)}</div>
       ${star(id)}
     </div>${muscleTags(id)}${cuesCard(id)}`;
-  const body = entries.length ? head + trackCards(entries, e) + targetsCard(id, e) + estimates(id, entries, e)
+  const body = entries.length ? head + trackCards(entries, e) + targetsCard(id, e) + estimates(id, entries, e) + recentList(entries, e)
     : head + `<div class="empty">No sessions with this exercise yet</div>` + targetsCard(id, e);
   return { title: e.name, back: "#library", body };
 }
@@ -86,75 +86,116 @@ function cuesCard(id) {
     </section>`;
 }
 
-/** The exercise's track record: the best ever, every session in a chart, each new best with its date,
- *  and the latest sessions. All of it is what was really lifted. */
+/** The exercise's track record: the best ever, every session in a chart, and the records by
+ *  period. All of it is what was really lifted. */
 function trackCards(entries, e) {
-  const { measure, sessions, milestones, best, allTime } = trackRecord(entries, e, freshSince(e.id));
-  if (!best) return recentList(entries, new Set(), e);
+  const { measure, sessions, best, allTime } = trackRecord(entries, e, freshSince(e.id));
+  if (!best) return "";
   const day = (d) => fmtDate(d, { day: "numeric", month: "short", year: "numeric" });
   const lift = (value) => liftText(value, measure, e);
   const last = sessions.at(-1);
   const lastReps = liftReps(last.set, measure);
   const most = best.most ? `, up to ${plural(best.most.reps, "rep")} on ${day(best.most.date)}` : "";
-  const range = state.ui.exRange ?? "1Y";
+  const range = state.ui.exRange ?? defaultRange(entries.map((x) => x.date));
   const from = rangeStart(range);
-  const points = sessions.filter((p) => !from || p.date >= from)
-    .map((p) => ({ ...p, tip: `${day(p.date)}${p.isNew && !p.start ? ", new best" : ""}: ${lift(p.value)}${timesReps(p.set, measure)}` }));
-  const row = (m) => {
-    const reps = liftReps(m.set, measure);
-    return `
-    <a href="#session-${encodeURIComponent(m.sessionId)}"><div class="grow"><div class="title num">${lift(m.value)}${reps ? ` <span class="muted" style="font-weight:400">for ${reps}</span>` : ""}</div>
-      <div class="small muted">${day(m.date)}${m.most ? ` · later ${plural(m.most.reps, "rep")}` : ""}</div></div>
-      ${m.gain ? `<b class="num small mode-up">${measure === "help" ? "−" : "+"}${lift(m.gain).replace(/^\+| help$/g, "")}</b>` : `<span class="small muted">${m.fresh ? "Fresh start" : "Start"}</span>`}</a>`;
-  };
-  const rows = milestones.slice().reverse().map(row);
+  const chosen = graphOf(e.id), metric = chosen === "lift" ? null : GRAPHS[chosen];
+  const points = (metric ? metricPoints(entries, e, metric.value, metric.sum) : sessions).filter((p) => !from || p.date >= from)
+    .map((p) => ({ ...p, tip: `${day(p.date)}${p.isNew && !p.start ? ", new best" : ""}: ${metric ? `${Math.round(p.value).toLocaleString()} kg` : `${lift(p.value)}${timesReps(p.set, measure)}`}` }));
   return `
     <section class="card best-card">
-      <div class="eyebrow">Your best${freshSince(e.id) ? " since your fresh start" : ""}</div>
+      <div class="eyebrow">${{ ...LIFT_LABEL, sprints: "Most sprints" }[measure]}${freshSince(e.id) ? " since your fresh start" : ""}</div>
       <div class="best-lift num"><b>${lift(best.value)}</b>${liftReps(best.set, measure) ? `<span>for ${liftReps(best.set, measure)}</span>` : ""}</div>
       <div class="small muted">${day(best.date)}${most}</div>
       ${allTime !== best ? `<div class="small muted">All-time: ${lift(allTime.value)}${liftReps(allTime.set, measure) ? ` for ${liftReps(allTime.set, measure)}` : ""}, ${day(allTime.date)}</div>` : ""}
       <div class="best-last small"><span class="muted">Last time, ${ago(last.date)}</span><b class="num">${lift(last.value)}${lastReps ? ` for ${lastReps}` : ""}</b></div>
     </section>
-    <section class="card">
-      <div class="row"><div class="eyebrow grow">${{ kg: "Heaviest weight", help: "Least help", reps: "Most reps", sec: "Longest time", sprints: "Sprints" }[measure]} per workout</div>
-        <span class="small muted best-key"><i></i>New best</span></div>
+    <section class="card ex-graph">
+      <div class="row"><div class="eyebrow grow">${metric ? metric.label : { ...LIFT_LABEL, sprints: "Sprints per workout" }[measure]}</div>
+        ${metric?.sum ? "" : `<span class="small muted best-key"><i></i>New best</span>`}</div>
       ${lineChart(points, { from: from && points.length ? from : null })}
       <div class="chips">${rangeChips("ex-range", range)}</div>
     </section>
-    <div class="eyebrow section-title">Milestones</div>
-    <div class="list">${rows.slice(0, 5).join("")}</div>
-    ${rows.length > 5 ? `<details class="more"><summary>${rows.length - 5} earlier</summary><div class="list">${rows.slice(5).join("")}</div></details>` : ""}
-    ${recentList(entries, new Set(milestones.filter((m) => !m.start).map((m) => m.sessionId)), e)}`;
+    ${recordsCard(entries, e)}`;
 }
+
+/** The metrics that the graph can show instead of the lift itself: `value` of a workout's sets, or their running `sum`. */
+const GRAPHS = {
+  e1rm: { label: "Est. 1RM", value: (sets, e) => sessionBest(sets, e, bodyweight()).e1rm },
+  bestSet: { label: "Best set volume", value: (sets, e) => sessionBest(sets, e, bodyweight()).volume },
+  workout: { label: "Highest workout volume", value: (sets) => volumeOf(sets) },
+  total: { label: "Cumulative volume", value: (sets) => volumeOf(sets), sum: true },
+};
+
+/** The metric in the graph of an exercise's page: the lift, until another one is tapped there. */
+const graphOf = (id) => (state.ui.exGraph?.id === id ? state.ui.exGraph.kind : "lift");
+
+/** A metric per workout for the graph, with the workouts that set a new best. A fresh start counts bests anew. */
+function metricPoints(entries, e, value, sum) {
+  const fresh = freshSince(e.id);
+  let best = null, total = 0, begun = !fresh;
+  return entries.map(({ date, sets }) => {
+    const v = value(sets, e);
+    if (sum) return { date, value: (total += v), isNew: false };
+    if (!begun && date >= fresh) { begun = true; best = null; }
+    const point = { date, value: v, isNew: best == null || v > best + 1e-9, start: best == null };
+    best = Math.max(best ?? v, v);
+    return point;
+  });
+}
+
+/** Show a tapped metric in the graph, and bring the graph into view when it is not. */
+actions["ex-graph"] = ({ id, v }) => {
+  state.ui.exGraph = { id, kind: v };
+  requestAnimationFrame(() => {
+    const card = document.querySelector("#app .ex-graph");
+    const { top, bottom } = card.getBoundingClientRect();
+    if (top < 60 || bottom > innerHeight - 60) card.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  });
+};
+
+/** Whether weights and volumes say something about an exercise: not about sprints, carries and holds. */
+const hasLoads = (entries, e) => !byDistance(e) && entries.some((x) => x.sets.some((s) => s.reps > 0));
 
 /** Everything calculated from the estimated one-rep max, folded away below the track record. */
 function estimates(id, entries, e) {
-  if (byDistance(e) || !entries.some((x) => x.sets.some((s) => s.reps > 0))) return "";
-  const { set, value } = records(entries, e, bodyweight()).e1rm;
-  const example = e.load === "none" && set.kg ? ` Yours: ${set.reps} × ${fmtKg(set.kg)} kg suggests about ${fmtKg(Math.round(value))} kg.` : "";
+  if (!hasLoads(entries, e)) return "";
   return `
     <details class="more"><summary>Estimates and calculator</summary>
-      <p class="small muted" style="margin:0 4px 10px">Your one-rep max (1RM) is the most you could lift once. Spotter estimates it from sets with more reps.${example}</p>
-      ${recordsCard(entries, e)}${calculatorCard(id, entries, e)}${chartCard(entries, e)}${repTable(entries, e)}
+      <p class="small muted" style="margin:0 4px 10px">Your one-rep max (1RM) is the most you could lift once. Spotter estimates it from sets with more reps.</p>
+      ${calculatorCard(id, entries, e)}${chartCard(entries, e)}${repTable(entries, e)}
     </details>`;
 }
 
-/** Stat tiles of the exercise's records, each with the date it was set. */
+/** Days of the middle column of the records. */
+const RECENT_DAYS = 60;
+
+/** The exercise's records: the heaviest lift, estimated one-rep max, best set volume and highest volume of a
+ *  workout, each of the last workout, of the last 60 days and of all time, with the set and its date. Below
+ *  them the number of sessions and the volume of all of them together. Tapping a metric shows it in the graph. */
 function recordsCard(entries, e) {
-  const r = records(entries, e, bodyweight());
-  const current = exerciseSeries(entries.slice(-1), e, bodyweight())[0].e1rm;
-  const tile = (label, value, sub) => `<div class="stat"><span>${label}</span><b>${value}</b><span>${sub}</span></div>`;
-  const when = (rec) => fmtDate(rec.date, { day: "numeric", month: "short", year: "2-digit" });
+  if (!hasLoads(entries, e)) return "";
+  const now = new Date();
+  const recent = entries.filter((x) => now - x.date <= RECENT_DAYS * 86400000);
+  const spans = [["Last workout", entries.slice(-1)], [`Best last ${RECENT_DAYS} days`, recent], ["All time", entries]]
+    .map(([label, list]) => [label, list.length ? records(list, e, bodyweight()) : null]);
+  const when = (d) => fmtDate(d, { day: "numeric", month: "short", ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) });
+  const reps = (s) => plural(s.reps, "rep");
+  const both = (s) => (s.kg ? `${s.reps} × ${fmtLoad(s.kg, e)} kg` : reps(s));
+  const row = (title, kind, value, setText, graph = kind) => (spans[2][1][kind].value > 0 ? `
+      <button class="records-row ${graphOf(e.id) === graph ? "on" : ""}" data-action="ex-graph" data-id="${e.id}" data-v="${graph}" aria-pressed="${graphOf(e.id) === graph}"><div class="records-title">${title}</div>
+        <div class="records-cols">${spans.map(([label, r]) => `<div><span>${label}</span><b class="num">${r ? `${value(r[kind].value)} kg` : "–"}</b>${r ? `<span>${setText(r[kind].set ?? r[kind].sets)}</span><span>${when(r[kind].date)}</span>` : ""}</div>`).join("")}</div></button>` : "");
   const bw = e.load === "add" ? " (with bodyweight)" : e.load === "subtract" ? " (bodyweight minus assistance)" : "";
+  const rows = [
+    e.load === "subtract" ? "" : row("Heaviest lift", "heaviest", (v) => fmtLoad(v, e), reps, "lift"),
+    row(`Est. 1RM${bw}`, "e1rm", (v) => fmtKg(Math.round(v)), both),
+    row("Best set volume", "bestSet", (v) => Math.round(v).toLocaleString(), both),
+    row("Highest workout volume", "workout", (v) => Math.round(v).toLocaleString(), (sets) => plural(sets.length, "set")),
+  ].join("");
+  const total = entries.reduce((v, x) => v + volumeOf(x.sets), 0);
   return `
-    <div class="stats two">
-      ${tile(`Est. 1RM now${bw}`, `${fmtKg(Math.round(current))} kg`, `last session, ${ago(entries.at(-1).date)}`)}
-      ${tile("Best est. 1RM", `${fmtKg(Math.round(r.e1rm.value))} kg`, `${r.e1rm.set.reps} × ${fmtKg(r.e1rm.set.kg)} kg · ${when(r.e1rm)}`)}
-      ${e.load === "subtract" ? "" : tile("Heaviest weight", `${fmtKg(r.heaviest.value)} kg`, `${r.heaviest.set.reps} reps · ${when(r.heaviest)}`)}
-      ${tile("Best set volume", `${compact(r.bestSet.value)} kg`, `${r.bestSet.set.reps} × ${fmtKg(r.bestSet.set.kg)} kg · ${when(r.bestSet)}`)}
-      ${tile("Sessions", entries.length, `since ${fmtDate(entries[0].date, { month: "short", year: "numeric" })}`)}
-    </div>`;
+    ${rows ? `<div class="records">${rows}</div>` : ""}
+    <div class="stats two"><div class="stat"><span>Sessions</span><b>${entries.length}</b><span>since ${fmtDate(entries[0].date, { month: "short", year: "numeric" })}</span></div>${total ? `
+      <button class="stat ${graphOf(e.id) === "total" ? "on" : ""}" data-action="ex-graph" data-id="${e.id}" data-v="total" aria-pressed="${graphOf(e.id) === "total"}"><span>Cumulative volume</span><b>${Math.round(total).toLocaleString()} kg</b></button>` : ""}</div>`;
 }
 
 /** The estimated one-rep max now (the best of the last session) and at the peak (the best ever). */
@@ -226,7 +267,7 @@ function calculatorCard(id, entries, e) {
 
 function chartCard(entries, e) {
   const metric = state.ui.exMetric ?? "e1rm";
-  const range = state.ui.exRange ?? "1Y";
+  const range = state.ui.exRange ?? defaultRange(entries.map((x) => x.date));
   const from = rangeStart(range);
   const points = exerciseSeries(entries, e, bodyweight()).filter((p) => !from || p.date >= from)
     .map((p) => ({ date: p.date, value: p[metric], tip: `${fmtDate(p.date)}: ${metric === "volume" ? Math.round(p.volume).toLocaleString() : fmtKg(Math.round(p[metric] * 10) / 10)} kg` }));
@@ -271,7 +312,7 @@ function repTable(entries, e) {
 /** A sprint has a rest and nothing else to set. */
 const sprintCard = (id) => `
     <section class="card">
-      <div class="eyebrow">Training</div>
+      <div class="eyebrow">Training Settings</div>
       ${trainingRows("exercise", id, ["rest"])}
       ${freshRow(id)}
       <p class="small muted" style="margin:8px 0 0">Every sprint counts as one set.</p>
@@ -294,7 +335,7 @@ function targetsCard(id, e) {
   const step = (d) => `<button data-action="increment-step" data-id="${id}" data-d="${d}" aria-label="${d < 0 ? "Smaller" : "Larger"} step">${d < 0 ? "−" : "+"}</button>`;
   return `
     <section class="card">
-      <div class="eyebrow">Training</div>
+      <div class="eyebrow">Training Settings</div>
       <p class="small muted" style="margin:6px 0 2px">Values of ${CATEGORY_LABEL[exerciseCategory(id)]} in <a class="link-text" href="#setup">Settings</a>, unless set here.</p>
       ${trainingRows("exercise", id, byDistance(e) ? ["rest"] : null)}
       <div class="tv-row">
@@ -310,11 +351,12 @@ function targetsCard(id, e) {
     </section>`;
 }
 
-/** The latest sessions, with those that brought a new best marked. */
-function recentList(entries, bests, e) {
-  return `<div class="eyebrow section-title">Recent sessions</div><div class="list">${entries.slice(-8).reverse().map((x) => `
+/** The latest sessions, folded away, with those that brought a new best marked. */
+function recentList(entries, e) {
+  const bests = new Set(trackRecord(entries, e, freshSince(e.id)).milestones.filter((m) => !m.start).map((m) => m.sessionId));
+  return `<details class="more"><summary>Recent sessions</summary><div class="list">${entries.slice(-8).reverse().map((x) => `
     <a href="#session-${encodeURIComponent(x.sessionId)}"><div class="grow"><div class="title">${fmtDate(x.date)}</div>
-      <div class="small muted">${esc(setsText(x.sets.map(({ rir, ...set }) => set), e))}</div></div>${bests.has(x.sessionId) ? `<b class="small mode-up" style="white-space:nowrap">New best</b>` : ""}</a>`).join("")}</div>`;
+      <div class="small muted">${esc(setsText(x.sets.map(({ rir, ...set }) => set), e))}</div></div>${bests.has(x.sessionId) ? `<b class="small mode-up" style="white-space:nowrap">New best</b>` : ""}</a>`).join("")}</div></details>`;
 }
 
 actions.fresh = ({ id, session }) => startFresh(id, session ? state.sessions.find((s) => s.id === session).start : null);

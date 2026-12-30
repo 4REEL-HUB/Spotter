@@ -52,6 +52,9 @@ export function fitName(name, before = "", after = "") {
   return `<span class="fit-name"><span class="ellipsis">${before}${esc(main)}${after}</span>${gear ? `<span>&nbsp;${esc(gear.trim())}</span>` : ""}</span>`;
 }
 
+/** What the best of an exercise is called, by how it is measured (see trackRecord in history.js). */
+export const LIFT_LABEL = { kg: "Heaviest lift", help: "Least help", reps: "Most reps", sec: "Longest time" };
+
 /** A value of a track record (see trackRecord): "110 kg", "+10 kg" on top of bodyweight, "12 reps". */
 export function liftText(value, measure, ex) {
   if (measure === "reps") return plural(value, "rep");
@@ -75,7 +78,7 @@ export function setsText(sets, ex) {
   return rirs.length ? `${body} @ RIR ${rirs.join("/")}` : body;
 }
 
-export const RECORD_LABEL = { e1rm: "Est. 1RM", weight: "Heaviest weight", volume: "Set volume" };
+export const RECORD_LABEL = { e1rm: "Est. 1RM", weight: "Heaviest lift", volume: "Set volume" };
 
 const MODE_LABEL = { up: "▲ Heavier", reps: "+ Reps", down: "▼ Lighter", return: "↺ Easy start", new: "New" };
 /** The badge of a plan's mode (see planExercise). A repeat of last time has none. */
