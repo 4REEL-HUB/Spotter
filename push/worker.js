@@ -1,26 +1,35 @@
-// Push server for Spotter's rest alerts: a Cloudflare Worker with one Durable Object, deployed
-// with push/deploy.py.
+// Push server for Spotter's alerts: a Cloudflare Worker with one Durable Object, which Cloudflare deploys from
+// the repository (see wrangler.jsonc). It takes requests only from the site in ORIGIN, when that is set.
 //
 // The app asks for an alert at a time, with a message it encrypted for the device (RFC 8291),
 // and may cancel it. At that time the Durable Object's alarm sends the message to the device's
 // push endpoint, signed with this server's VAPID key (RFC 8292), which it creates on first use.
-// It keeps one pending alert per endpoint and nothing once the alert is sent.
+// It keeps one pending alert and nothing of it once it is sent.
 //
-//   GET  /key       {key}: the public VAPID key, for PushManager.subscribe
-//   POST /schedule  {endpoint, at, body}: send body (base64url) to endpoint at `at` (ms since 1970)
-//   POST /cancel    {endpoint}: drop the pending alert of endpoint
+// It belongs to one phone. The first that claims it with a secret of its own is the owner, and every request without
+// that secret is refused. Of the secret it keeps only a hash. It logs nothing.
+//
+//   POST /claim     {secret}: {key}, the public VAPID key, for PushManager.subscribe
+//   POST /schedule  {endpoint, at, body, ttl}: send body (base64url) to endpoint at `at` (ms since 1970); a phone
+//                   that cannot be reached gets it up to `ttl` seconds later (two minutes when left out)
+//   POST /cancel    {}: drop the pending alert
+//
+// Schedule and cancel hold the `secret` too.
 //
 // POST bodies are JSON sent as text/plain, the way navigator.sendBeacon sends them.
 
-const CONTACT = "https://jvhulst.github.io/Spotter/";
+const CONTACT = "https://4reel-hub.github.io/Spotter/";
 /** Hosts of the browsers' push services; other endpoints are refused, so the server cannot be
  *  used to send requests elsewhere. */
 const PUSH_HOSTS = /^(web\.push\.apple\.com|fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|[\w-]+\.notify\.windows\.com)$/;
-const MAX_AHEAD = 2 * 3600 * 1000;
-const MAX_BODY = 5000;
+const MAX_AHEAD = 8 * 24 * 3600 * 1000;
+const MAX_TTL = 24 * 3600;
+const MAX_BODY = 5000, MAX_REQUEST = 8000;
 
 export default {
   async fetch(request, env) {
+    if (env.ORIGIN && request.headers.get("Origin") !== env.ORIGIN) return status(403);
+    if (Number(request.headers.get("Content-Length")) > MAX_REQUEST) return status(413);
     if (request.method === "OPTIONS") return cors(new Response(null, { status: 204 }));
     const scheduler = env.SCHEDULER.get(env.SCHEDULER.idFromName("main"));
     return cors(await scheduler.fetch(request));
@@ -45,14 +54,14 @@ function validEndpoint(endpoint) {
 }
 
 export class Scheduler {
-  constructor(ctx) {
+  constructor(ctx, env) {
+    this.owner = `owner:${env?.OWNER ?? 1}`;
     this.ctx = ctx;
     this.storage = ctx.storage;
   }
 
   async fetch(request) {
     const { pathname } = new URL(request.url);
-    if (request.method === "GET" && pathname === "/key") return Response.json({ key: (await this.keys()).publicKey });
     if (request.method !== "POST") return status(404);
     let job;
     try {
@@ -60,18 +69,29 @@ export class Scheduler {
     } catch {
       return status(400);
     }
-    if (!validEndpoint(job?.endpoint)) return status(400);
-    const name = `job:${job.endpoint}`;
+    if (typeof job?.secret !== "string" || !/^[\w-]{43}$/.test(job.secret)) return status(403);
+    const mine = toBase64(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(job.secret))));
+    const owner = await this.storage.get(this.owner);
+    if (pathname === "/claim" && !owner) await this.storage.put(this.owner, mine);
+    else if (owner !== mine) return status(403);
+    if (pathname === "/claim") return Response.json({ key: (await this.keys()).publicKey });
     if (pathname === "/cancel") {
-      await this.storage.delete(name);
-    } else if (pathname === "/schedule" && Number.isFinite(job.at) && job.at - Date.now() < MAX_AHEAD
+      await this.drop();
+    } else if (pathname === "/schedule" && validEndpoint(job.endpoint) && Number.isFinite(job.at) && job.at - Date.now() < MAX_AHEAD
       && typeof job.body === "string" && job.body.length <= MAX_BODY) {
-      await this.storage.put(name, { endpoint: job.endpoint, at: job.at, body: job.body });
+      await this.drop();
+      await this.storage.put(`job:${job.endpoint}`, { endpoint: job.endpoint, at: job.at, body: job.body,
+        ttl: Number.isFinite(job.ttl) ? Math.min(MAX_TTL, Math.max(0, Math.round(job.ttl))) : 120 });
     } else {
       return status(400);
     }
     await this.rearm();
     return status(204);
+  }
+
+  /** Forget the pending alert. */
+  async drop() {
+    for (const name of (await this.storage.list({ prefix: "job:" })).keys()) await this.storage.delete(name);
   }
 
   /** Send the alerts that are due, then wait for the next one. */
@@ -116,7 +136,7 @@ export async function send(job, { publicKey, privateKey }) {
   return fetch(job.endpoint, {
     method: "POST",
     headers: {
-      TTL: "120", Urgency: "high", "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream",
+      TTL: String(job.ttl ?? 120), Urgency: "high", "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream",
       Authorization: `vapid t=${token}, k=${publicKey}`,
     },
     body: fromBase64(job.body),

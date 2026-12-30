@@ -527,17 +527,26 @@ const toBase64 = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "
   const scheduler = new Scheduler({ storage, blockConcurrencyWhile: (fn) => fn() });
   const env = { SCHEDULER: { idFromName: () => "main", get: () => scheduler } };
   const call = (method, path, data) => pushServer.fetch(new Request(`https://push.test${path}`, { method, body: data && JSON.stringify(data) }), env);
-  const { key } = await (await call("GET", "/key")).json();
-  check("push server: a P-256 public key that stays the same", [fromBase64(key).length, fromBase64(key)[0], (await (await call("GET", "/key")).json()).key], [65, 4, key]);
+  const secret = "a".repeat(43), other = "b".repeat(43);
+  const claim = async (x) => { const r = await call("POST", "/claim", { secret: x }); return r.ok ? (await r.json()).key : r.status; };
   const apple = "https://web.push.apple.com/abc", google = "https://fcm.googleapis.com/fcm/send/xyz", now = Date.now();
+  check("push server: nothing without an owner", (await call("POST", "/schedule", { secret, endpoint: apple, at: now + 1000, body: "AQID" })).status, 403);
+  const key = await claim(secret);
+  check("push server: a P-256 public key that stays the same", [fromBase64(key).length, fromBase64(key)[0], await claim(secret)], [65, 4, key]);
+  check("push server: the first phone is the owner, and every other is refused", [await claim(other), await claim("short"),
+    (await call("POST", "/schedule", { secret: other, endpoint: apple, at: now + 1000, body: "AQID" })).status, (await call("POST", "/cancel", { secret: other })).status, (await call("POST", "/cancel", {})).status], [403, 403, 403, 403, 403]);
+  check("push server: it keeps no secret, only a hash", JSON.stringify([...store]).includes(secret), false);
   const codes = [];
-  for (const [endpoint, at] of [[apple, now + 60000], [google, now + 30000], ["https://example.com/x", now + 1000], [apple, now + 1e9]]) {
-    codes.push((await call("POST", "/schedule", { endpoint, at, body: "AQID" })).status);
+  for (const [endpoint, at] of [[google, now + 30000], [apple, now + 60000], ["https://example.com/x", now + 1000], [apple, now + 1e9]]) {
+    codes.push((await call("POST", "/schedule", { secret, endpoint, at, body: "AQID", ttl: 43200 })).status);
   }
   check("push server: only push services and near times are accepted", codes, [204, 204, 400, 400]);
-  check("push server: the alarm is the earliest alert", alarm, now + 30000);
-  await call("POST", "/cancel", { endpoint: google });
-  check("push server: a cancelled alert is dropped", [[...store.keys()].filter((k) => k.startsWith("job:")), alarm], [[`job:${apple}`], now + 60000]);
+  const jobs = () => [...store.keys()].filter((k) => k.startsWith("job:"));
+  check("push server: one alert at a time, which can wait for the phone", [jobs(), alarm, store.get(`job:${apple}`)?.ttl], [[`job:${apple}`], now + 60000, 43200]);
+  const from = (origin) => pushServer.fetch({ method: "POST", url: "https://push.test/claim", headers: { get: (h) => (h === "Origin" ? origin : null) }, text: async () => JSON.stringify({ secret }) }, { ...env, ORIGIN: "https://me.test" });
+  check("push server: only its own site may use it", [(await from("https://me.test")).status, (await from("https://other.test")).status, (await from(null)).status], [200, 403, 403]);
+  await call("POST", "/cancel", { secret });
+  check("push server: a cancelled alert is dropped", [jobs(), alarm], [[], null]);
   await storage.put(`job:${apple}`, { endpoint: apple, at: Date.now() - 1, body: "AQID" });
   const sent = [];
   const realFetch = window.fetch;
@@ -554,7 +563,7 @@ const toBase64 = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "
   const verifier = await crypto.subtle.importKey("raw", fromBase64(k), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
   const valid = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, verifier, fromBase64(signature), new TextEncoder().encode(`${head}.${claims}`));
   const { aud, sub } = JSON.parse(new TextDecoder().decode(fromBase64(claims)));
-  check("push server: a valid VAPID token for the push service", [valid, k, aud, sub], [true, key, "https://web.push.apple.com", "https://jvhulst.github.io/Spotter/"]);
+  check("push server: a valid VAPID token for the push service", [valid, k, aud, sub], [true, key, "https://web.push.apple.com", "https://4reel-hub.github.io/Spotter/"]);
 }
 
 {

@@ -1,0 +1,16 @@
+// The push server of this copy of Spotter (see push/worker.js), which Cloudflare deploys from this repository.
+{
+  "name": "spotter-push",
+  "main": "push/worker.js",
+  "compatibility_date": "2025-04-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  // Nothing about the requests is logged.
+  "observability": { "enabled": false },
+  "logpush": false,
+  // The site whose requests the server accepts, and which owner it has: the first phone that claims it. Raise OWNER
+  // to let another phone claim it, such as a new one.
+  "vars": { "ORIGIN": "https://4reel-hub.github.io", "OWNER": "1" },
+  "durable_objects": { "bindings": [{ "name": "SCHEDULER", "class_name": "Scheduler" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Scheduler"] }]
+}
