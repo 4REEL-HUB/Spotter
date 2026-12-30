@@ -10,7 +10,7 @@ import { patch } from "../js/patch.js";
 import { dateTicks, defaultRange } from "../js/charts.js";
 import { advise, freshStartAfter, backOnTop } from "../js/goal.js";
 import { VERSION } from "../js/version.js";
-import { DEFAULT_AVOID, LOW_PRIORITY, cleanProgram, trainingValue, warmupFor, builtinDays, dayPlan, template, proposeChange } from "../js/program.js";
+import { DEFAULT_AVOID, LOW_PRIORITY, cleanProgram, trainingValue, warmupFor, builtinDays, splitDays, dayOf, dayPlan, template, proposeChange } from "../js/program.js";
 import { state, cleanSettings, storedSettings } from "../js/state.js";
 import { parseCsv, csvKind, weighIns, strongSessions, splitWeighted } from "../js/strong.js";
 import { encrypt, decrypt, deriveKey, stable } from "../js/sync.js";
@@ -449,6 +449,14 @@ check("settings: an unknown sound falls back to the bell", cleanSettings({ sound
   const planned = state.library.splits.flatMap((s) => s.days.filter((d) => !d.ref)).flatMap((d) => ids(d.id));
   check("avoid: no built-in day plans an avoided exercise", planned.filter((id) => !id || DEFAULT_AVOID.includes(id)), []);
   check("avoid: every slot still has an exercise of its own", state.library.splits.flatMap((s) => s.days.filter((d) => !d.ref)).every((d) => new Set(ids(d.id)).size === d.slots.length), true);
+  {
+    const of = (id) => { const s = state.library.splits.find((x) => x.id === id); return splitDays(s.days.map((d) => state.library.splits.flatMap((x) => x.days).find((x) => x.id === (d.ref ?? d.id))), state.library); };
+    const rest = () => 0, tired = (...list) => (m) => (list.includes(m) ? 20 : 0);
+    check("split: full body has every muscle in every day", of("full-body").map((d) => d.muscles.size), [12, 12]);
+    check("split: push, pull and legs have their own muscles", of("ppl").map((d) => ["chest", "triceps", "back", "biceps", "quads", "calves", "traps", "abs", "shoulders", "hamstrings"].filter((m) => d.muscles.has(m)).join()), ["chest,triceps,abs,shoulders", "back,biceps,traps,abs", "quads,calves,abs,hamstrings"]);
+    check("split: the exercises so far tell the day", [["chest"], ["back"], ["quads", "hamstrings"], ["chest", "shoulders", "back"]].map((t) => dayOf(of("ppl"), t, rest).name), ["Push", "Pull", "Legs", "Push"]);
+    check("split: before the first exercise the most rested day", [dayOf(of("ppl"), [], tired("chest", "shoulders", "triceps")).name, dayOf(of("upper-lower"), [], tired("chest", "back", "shoulders", "biceps", "triceps")).name], ["Pull", "Lower"]);
+  }
   check("avoid: every muscle keeps an exercise to suggest", [...MUSCLES, ...MINOR_MUSCLES].filter((m) => ![...state.library.exercises.values()].some((x) => x.muscle === m && !DEFAULT_AVOID.includes(x.id))), []);
   check("avoid: no built-in day picks one with a low priority", planned.filter((id) => LOW_PRIORITY.has(id)), []);
   check("avoid: the default list holds only known exercises", DEFAULT_AVOID.filter((id) => !state.library.exercises.has(id)), []);

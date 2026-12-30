@@ -1,14 +1,17 @@
-// What to add to a workout: the favorites as buttons, and a stack of cards with other exercises.
+// What to add to a workout: the favorites as buttons, and a stack of cards with exercises, favorites included.
 // The top card is thrown aside to the left to skip it, or to the right to add it, and the next one lies
 // under it.
 //
 // The stack starts with the muscles that had the fewest sets in the last 7 days and today's plan
-// together, those trained longest ago first. A muscle trained yesterday, or helping today, comes after the
-// rested ones, and one that this workout trains itself comes after everything else. Each round of cards has one exercise per muscle, the one used most. The button in the corner of a card
+// together, those trained longest ago first. A muscle trained yesterday comes after the
+// rested ones, and one that this workout trains itself comes after everything else. All of that is within the
+// split: the muscles of today's kind of day (see dayOf in program.js) come before the others. With Full Body that
+// is every muscle. Calves, abs, traps and grip need
+// fewer sets, so they count as having had a few more (MINOR_LEAD). Each round of cards has one exercise per muscle, the one used most. The button in the corner of a card
 // changes it for the next exercise of the same muscle, round and round.
 
 import { state, exercise, saveActive } from "../state.js";
-import { LOW_PRIORITY, favorites, avoided, byUse, plainBodyweight } from "../program.js";
+import { LOW_PRIORITY, favorites, avoided, activeSplit, rotation, template, splitDays, dayOf, byUse, plainBodyweight } from "../program.js";
 import { muscleStats, muscleShares } from "../history.js";
 import { MUSCLES, MINOR_MUSCLES, isSprint } from "../library.js";
 import { addExercise, removeExercise, planFor } from "../workout.js";
@@ -18,6 +21,7 @@ import { muscleTags } from "./library-view.js";
 import { starMark } from "./star.js";
 
 const ROUNDS = 3;
+const MINOR_LEAD = 3;
 const inWorkout = () => state.active.exercises.map((x) => x.ex);
 
 /** The favorites that can be added: known exercises that the user does not avoid. */
@@ -37,6 +41,17 @@ export function favoritesHtml() {
     }).join("")}</div>`;
 }
 
+/** Today's kind of day within the active split, as {name, muscles}: that of the training day of the workout, or the
+ *  one that an improvised workout amounts to. */
+function today(stats) {
+  const days = splitDays(rotation().map(template), state.library);
+  const chosen = days.find((d) => d.id === state.active.template);
+  if (chosen) return chosen;
+  // A muscle trained today or yesterday weighs more than any number of sets.
+  const load = (m) => (stats.get(m)?.sets7 ?? 0) + ((stats.get(m)?.daysSince ?? 9) <= 1 ? 20 : 0);
+  return dayOf(days, inWorkout().map((id) => exercise(id).muscle).filter((m) => MUSCLES.includes(m)), load);
+}
+
 /** The suggestions, first one first, as {id, why, others}, where `others` tells whether its muscle has more to change to. With `below`, only for muscles under that many sets. */
 export function suggestions({ below = Infinity, bodyweightOnly = false } = {}) {
   const stats = muscleStats(state.sessions, state.library, new Date());
@@ -49,11 +64,12 @@ export function suggestions({ below = Infinity, bodyweightOnly = false } = {}) {
       if (share >= 1 && work.length) direct.add(m);
     }
   }
+  const day = today(stats);
   const muscles = [...MUSCLES, ...MINOR_MUSCLES].map((m) => {
-    const s = stats.get(m), today = planned.get(m) ?? 0;
-    return { m, sets7: (s?.sets7 ?? 0) + (logged.get(m) ?? 0), direct: direct.has(m), sets: (s?.sets7 ?? 0) + today, last: s?.last, days: s?.daysSince ?? Infinity, tired: today > 0 || (s?.daysSince ?? 9) <= 1 };
-  }).filter((x) => x.sets < below).sort((a, b) => a.tired - b.tired || a.sets - b.sets || (a.days === b.days ? 0 : b.days - a.days));
-  const out = [...inWorkout(), ...(state.active.template ? [] : usable())];
+    const s = stats.get(m), now = planned.get(m) ?? 0;
+    return { m, sets7: (s?.sets7 ?? 0) + (logged.get(m) ?? 0), direct: direct.has(m), fits: day.muscles.has(m), sets: (s?.sets7 ?? 0) + now, need: (s?.sets7 ?? 0) + now + (MINOR_MUSCLES.includes(m) ? MINOR_LEAD : 0), last: s?.last, days: s?.daysSince ?? Infinity, tired: direct.has(m) || (s?.daysSince ?? 9) <= 1 };
+  }).filter((x) => x.sets < below).sort((a, b) => a.tired - b.tired || a.need - b.need || (a.days === b.days ? 0 : b.days - a.days));
+  const out = inWorkout();
   const skipped = state.active.skipped ?? [];
   const order = byUse();
   const lists = muscles.map((x) => [x, [...state.library.exercises.values()]
@@ -68,7 +84,8 @@ export function suggestions({ below = Infinity, bodyweightOnly = false } = {}) {
   for (const [, ids] of lists) for (const id of state.active.swapped ?? []) if (ids.includes(id)) ids.push(...ids.splice(ids.indexOf(id), 1));
   const why = ({ m, sets7, last }) => `${cap(m)}: ${sets7 ? `${fmtKg(sets7)} ${sets7 === 1 ? "set" : "sets"} in 7 days` : last ? `last trained ${ago(last)}` : "not trained yet"}`;
   const rounds = (of) => Array.from({ length: ROUNDS }, (_, r) => of.filter(([, ids]) => ids[r]).map(([x, ids]) => ({ id: ids[r], why: why(x), others: ids.slice(r + 1).some((id) => !skipped.includes(id)) }))).flat();
-  return [...rounds(lists.filter(([x]) => !x.direct)), ...rounds(lists.filter(([x]) => x.direct))]
+  const part = (fits, direct) => rounds(lists.filter(([x]) => x.fits === fits && x.direct === direct));
+  return [...part(true, false), ...part(true, true), ...part(false, false), ...part(false, true)]
     .filter(({ id }) => !skipped.includes(id));
 }
 
@@ -92,7 +109,7 @@ export function deckHtml(options) {
   const list = suggestions(options);
   if (!list.length && !state.active.skipped?.length) return "";
   return `
-    <div class="row section-title" data-key="deck-title"><div class="eyebrow grow">Suggestions</div>
+    <div class="row section-title" data-key="deck-title"><div class="eyebrow grow">Suggestions · ${esc(today(muscleStats(state.sessions, state.library, new Date())).name)}</div>
       <button class="deck-reset" data-action="suggest-again" aria-label="Start the suggestions over">${icon.reset}</button></div>
     <div class="deck" data-key="deck" data-stay>${list.length ? cardHtml(list[1] ?? list[0], false).repeat(list[1] ? 1 : 0) + cardHtml(list[0], true)
       : `<div class="deck-card done muted">That was all of them.</div>`}</div>`;

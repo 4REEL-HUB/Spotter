@@ -219,6 +219,44 @@ export function cleanProgram(raw) {
 
 export const splits = () => state.library.splits;
 export const activeSplit = () => splits().find((s) => s.id === state.program.split) ?? splits()[0];
+/**
+ * The muscles of a training day with these slots: those of its movements, with the smaller ones that go along with
+ * them. The glutes go with the legs, the calves with the quads, traps and grip with the back, and the abs with any
+ * day. A day with chest, back and legs is a full body day, which has them all, also those without a slot of their own.
+ */
+export function dayMuscles(slots, library) {
+  const all = [...library.exercises.values()];
+  // The rear delts are a pulling muscle, so they do not make a day one for the shoulders.
+  const own = new Set(slots.filter((s) => s.pattern !== "rear-delt").map((s) => all.find((x) => x.pattern === s.pattern)?.muscle));
+  const legs = own.has("quads") || own.has("hamstrings");
+  if (own.has("chest") && own.has("back") && legs) return new Set([...MUSCLES, ...MINOR_MUSCLES]);
+  if (legs) own.add("glutes");
+  if (own.has("quads")) own.add("calves");
+  if (own.has("back")) own.add("traps").add("grip");
+  return own.add("abs");
+}
+
+/** The days of a split, {id, name, slots}, with their muscles. When the split has a day for the legs alone, the hinge
+ *  of a pulling day counts for the back only. */
+export function splitDays(days, library) {
+  const list = days.map((d) => ({ id: d.id, name: d.name.replace(/ [A-Z]$/, ""), muscles: dayMuscles(d.slots, library) }));
+  if (list.some(({ muscles: m }) => m.has("quads") && !m.has("chest") && !m.has("back"))) {
+    for (const { muscles: m } of list) if (m.has("back") && !m.has("quads")) ["hamstrings", "glutes"].forEach((x) => m.delete(x));
+  }
+  return list;
+}
+
+/**
+ * The kind of day that a workout is within a split, among `days`, [{name, muscles}]: the one that fits the muscles
+ * trained in it so far (`trained`, one for each exercise), and between days that fit equally well, or before the
+ * first exercise, the one whose muscles had the least in the last days (`load(muscle)`, higher when less rested).
+ */
+export function dayOf(days, trained, load) {
+  const fit = (d) => trained.reduce((n, m) => n + (d.muscles.has(m) ? 1 : -1), 0);
+  const tired = (d) => { const own = MUSCLES.filter((m) => d.muscles.has(m)); return own.reduce((n, m) => n + load(m), 0) / own.length; };
+  return days.map((d) => ({ d, fit: fit(d), tired: tired(d) })).sort((a, b) => b.fit - a.fit || a.tired - b.tired)[0]?.d;
+}
+
 /** The training days of the active split, in rotation order. */
 export const rotation = () => activeSplit().days.map((d) => d.ref ?? d.id);
 

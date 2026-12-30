@@ -1,6 +1,7 @@
 // History: logged sessions by month with their exercises and best sets, and the page of one
 // session, which can also be edited (see editor.js).
 
+import { confetti } from "../confetti.js";
 import { state, freshSince, exercise, bodyweight, saveSessions, deleteSession } from "../state.js";
 import { working, volumeOf, bestSet, setCount, setE1rm, sessionBest, recentBest } from "../history.js";
 import { actions, icon, ask, choose, esc, fmtDate, fmtKg, fmtLoad, onOther, fitName, plural, ordinal, toast, sprintSet, carrySet, RECORD_LABEL, LIFT_LABEL, liftText } from "../ui.js";
@@ -142,6 +143,13 @@ export function sessionView(id) {
   };
 }
 
+/** The screen that finishing the last workout gave, once more, with its confetti. */
+actions.overview = ({ id }) => {
+  location.hash = `#done-${encodeURIComponent(id)}`;
+  confetti();
+  return "keep";
+};
+
 function viewBody(s) {
   const date = new Date(s.start);
   const work = s.exercises.flatMap((e) => working(e.sets));
@@ -153,6 +161,7 @@ function viewBody(s) {
       <div class="stat"><b class="num">${setCount(work)}</b><span>working sets</span></div>
       <div class="stat"><b class="num">${Math.round(volumeOf(work)).toLocaleString()}</b><span>kg volume</span></div>
     </div>
+    ${state.sessions.at(-1) === s ? `<button class="btn block primary" style="margin-bottom:12px" data-action="overview" data-id="${esc(s.id)}">Overview</button>` : ""}
     ${prs.length ? `<div class="pr-strip">${plural(prs.length, "personal record")}</div>` : ""}
     ${s.cardio ? `<section class="card"><div class="eyebrow">Cardio</div>${cardioLines(s, "plan-row")}</section>` : ""}
     ${s.exercises.map((e) => viewCard(e, prs)).join("")}`;
