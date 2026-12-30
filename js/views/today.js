@@ -7,7 +7,8 @@ import { state, exercise, saveProgram } from "../state.js";
 import { template, splits, activeSplit, rotation, dayPlan, ownTemplate, createTemplate, addTemplateSlot, addTemplateCardio, replaceTemplateSlot,
   forkDay, resetDay, slotLabel, FINISHERS, FINISHER_LABEL } from "../program.js";
 import { suggestedTemplateId, adviceFor, planFor, slotSets, startWorkout } from "../workout.js";
-import { sessionsWithin, muscleStats } from "../history.js";
+import { sessionsWithin } from "../history.js";
+import { isDue, nextWorkouts, sprintsDue } from "../next.js";
 import { RETURN_AFTER_DAYS, daysBetween } from "../progression.js";
 import { CARDIO, cardioWithin, mixedList } from "../cardio.js";
 import { cardioButtons } from "./cardio.js";
@@ -27,21 +28,27 @@ function contents(t, sets = "sets") {
 /** The exercises of a workout, each given as a part of the page, with its cardio in between. */
 const inOrder = (t, exercises, cardio) => mixedList({ exercises, cardio: t.cardio }).map(({ e, c }) => (e == null ? cardio(CARDIO[t.cardio[c].kind]) : exercises[e]));
 
-/** Days since the last sprints after which they come up as an option, and the days of rest that the legs need for them. */
-const SPRINTS_AFTER = 10, LEGS_REST = 2;
-/** A reminder that sprints are an option, once it has been a while and the legs are rested, or "". */
+/** A reminder that sprints are an option, or "". */
 function sprintsCard() {
-  const own = ownTemplate("sprints");
-  if (!own?.slots.some((s) => isSprint(exercise(s.ex))) || !state.sessions.length) return "";
-  const now = new Date(), last = state.index.get("sprint")?.at(-1)?.date;
-  if (last && daysBetween(last, now) <= SPRINTS_AFTER) return "";
-  const stats = muscleStats(state.sessions, state.library, now);
-  if (["quads", "hamstrings"].some((m) => (stats.get(m)?.daysSince ?? LEGS_REST) < LEGS_REST)) return "";
+  if (!sprintsDue()) return "";
+  const last = state.index.get("sprint")?.at(-1)?.date;
   return `
     <section class="card">
-      <h2>${esc(own.name)}</h2>
+      <h2>${esc(ownTemplate("sprints").name)}</h2>
       <div class="small muted" style="margin-bottom:12px">${last ? `Last time ${since(last)} ago · legs` : "Legs"} rested</div>
       <button class="btn block" data-action="start" data-id="sprints">Start sprints</button>
+    </section>`;
+}
+/** After some days without a workout: options to start right away, or "". */
+function nextCard(last) {
+  if (!isDue()) return "";
+  const long = daysBetween(new Date(last.start), new Date()) > RETURN_AFTER_DAYS;
+  return `
+    <section class="card">
+      <h2>${long ? "Welcome back" : "Ready for the next one?"}</h2>
+      ${long ? `<p class="muted" style="margin:4px 0 0">Good to see you. Today starts easier, then builds up.</p>` : ""}
+      <div class="next-list">${nextWorkouts().map((id, i) => `
+        <button class="btn ${i ? "" : "primary"} block next-workout" data-action="start" data-id="${id}">${esc(template(id).name)}<span>${contents(template(id))}</span></button>`).join("")}</div>
     </section>`;
 }
 
@@ -90,12 +97,7 @@ export function today() {
       <p class="muted" style="margin:4px 0 0">Pick a training day and start. Coming from Strong? Import its CSV in <a href="#setup">Settings</a>.</p>
     </section>`;
 
-  // After a long time without a workout.
-  const back = last && !state.active && daysBetween(new Date(last.start), new Date()) > RETURN_AFTER_DAYS ? `
-    <section class="card">
-      <h2>Welcome back</h2>
-      <p class="muted" style="margin:4px 0 0">Good to see you. Today starts easier, then builds up.</p>
-    </section>` : "";
+  const back = nextCard(last);
 
   const body = `
     ${welcome}${back}
@@ -125,7 +127,7 @@ export function today() {
       <div class="small muted">Add exercises as you go</div>
       <button class="btn primary block" style="margin-top:12px" data-action="start-empty">Start empty workout</button>
     </section>
-    ${chosen === "sprints" ? "" : sprintsCard()}
+    ${chosen === "sprints" || back ? "" : sprintsCard()}
     <section class="card">
       <h2>Cardio</h2>
       <div class="small muted" style="margin-bottom:12px">Starts the clock</div>

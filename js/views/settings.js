@@ -104,7 +104,7 @@ function alertCard() {
   const modes = { off: "Off", push: "Notification" };
   const help = {
     off: "Sound only while Spotter is open.",
-    push: pushSupported() ? "Notifies you when rest is over, and after 20 and 60 minutes without activity." : "Add Spotter to your home screen first.",
+    push: pushSupported() ? "Notifies you when rest is over, and after 20 and 60 minutes without activity. Also after 4 days without a workout." : "Add Spotter to your home screen first.",
   };
   return `
     <div class="small muted" style="margin:14px 0 6px">In the background (this device)</div>

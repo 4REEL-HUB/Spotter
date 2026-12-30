@@ -451,6 +451,10 @@ body:has(.sheet-bg, .dropdown-bg) { overflow: hidden; }
 .bpm:focus-within svg, .bpm:has(input:not(:placeholder-shown)) svg { opacity: 1; color: var(--danger); fill: currentColor; }
 .peak svg { width: 13px; height: 13px; margin-right: 3px; vertical-align: -2px; color: var(--danger); fill: currentColor; }
 
+.next-list { display: grid; gap: 8px; margin-top: 12px; }
+.next-workout { display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: left; }
+.next-workout span { font-size: 13px; font-weight: 500; opacity: 0.8; white-space: nowrap; }
+
 /* The workout calendar (js/views/calendar.js) */
 .sheet.calendar {
   --height: calc(66dvh + env(safe-area-inset-top));

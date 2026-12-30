@@ -1,5 +1,5 @@
-// Alerts of a workout while Spotter is in the background or the phone is locked: the end of a rest, and a
-// reminder when the workout is idle. This device's choice (`alert`, not synced) is "off" or "push".
+// Alerts while Spotter is in the background or the phone is locked: the end of a rest, a reminder when the
+// workout is idle, and one after some days without a workout (see next.js). This device's choice (`alert`, not synced) is "off" or "push".
 //
 // With "push", the app asks the push server (push/worker.js) for a push when it goes to the background, and
 // cancels that request when it comes back. The service worker shows the push as a notification. The iPhone
@@ -10,15 +10,18 @@
 import { kv } from "./db.js";
 import { state, exercise } from "./state.js";
 import { fmtKg } from "./ui.js";
+import { reminder } from "./next.js";
 
-/** The push server, deployed with push/deploy.py; empty while there is none. */
-export const PUSH_SERVER = "https://spotter-push.spotter-jvhulst.workers.dev";
+/** The push server (see wrangler.jsonc); empty while there is none. */
+export const PUSH_SERVER = "https://spotter-push.4reel-hub.workers.dev";
 
 let device = { alert: "off", push: null };
 export const alertMode = () => device.alert;
 export async function loadDevice() {
   device = { ...device, ...(await kv.get("device")) };
   if (device.alert !== "push") device.alert = "off";
+  // After a move to another push server the device subscribes to it with the first tap.
+  if (device.alert === "push" && PUSH_SERVER && device.server !== PUSH_SERVER) document.addEventListener("click", () => setAlertMode("push").catch(() => {}), { once: true });
   if (document.visibilityState === "visible") shown();
 }
 
@@ -31,10 +34,17 @@ export async function setAlertMode(mode) {
   const registration = "serviceWorker" in navigator ? await navigator.serviceWorker.ready : null;
   if (mode === "push") {
     if (await Notification.requestPermission() !== "granted") throw new Error("Allow notifications for Spotter in the iPhone's Settings first");
-    const { key } = await (await fetch(`${PUSH_SERVER}/key`)).json();
+    // The server belongs to the first phone that claims it. The secret stays on this one.
+    device.secret ??= toBase64(crypto.getRandomValues(new Uint8Array(32)));
+    await kv.set("device", device);
+    const claim = await fetch(`${PUSH_SERVER}/claim`, { method: "POST", body: JSON.stringify({ secret: device.secret }) });
+    if (!claim.ok) throw new Error("The notification server belongs to another phone");
+    const { key } = await claim.json();
     await (await registration.pushManager.getSubscription())?.unsubscribe();
     device.push = (await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: fromBase64(key) })).toJSON();
+    device.server = PUSH_SERVER;
   } else if (device.push) {
+    if (pushing()) send("cancel", {});
     await (await registration?.pushManager.getSubscription())?.unsubscribe();
     device.push = null;
   }
@@ -70,8 +80,13 @@ export function alertsOf(active, touched, now = Date.now()) {
 }
 
 let touched = Date.now();
-const pending = () => alertsOf(state.active, touched);
-const pushing = () => device.alert === "push" && device.push && PUSH_SERVER;
+function pending() {
+  if (!state.program || !state.library) return [];
+  if (state.active) return alertsOf(state.active, touched);
+  const next = reminder();
+  return next ? [next] : [];
+}
+const pushing = () => device.alert === "push" && device.push && PUSH_SERVER && device.server === PUSH_SERVER;
 
 // --- Push: the alerts are requested when the app is hidden and cancelled when it is shown --------
 //
@@ -81,11 +96,14 @@ const pushing = () => device.alert === "push" && device.push && PUSH_SERVER;
 let prepared = null; // {key, at, body}: the first alert, encrypted, with the others inside
 const keyOf = (list) => list.map((x) => `${x.at} ${x.body}`).join();
 
+/** Spaces fill a message up, so that its length says nothing about what is in it. */
+const padded = (json) => json.padEnd(Math.ceil(json.length / 512) * 512);
+
 async function prepare(list) {
   let next = null;
-  for (const { at, tag, title, body } of list.toReversed()) {
-    const message = { title, body, tag, ...(next ? { next, server: PUSH_SERVER } : {}) };
-    next = { at, body: toBase64(await encryptPush(new TextEncoder().encode(JSON.stringify(message)), device.push.keys)) };
+  for (const { at, tag, title, body, ttl } of list.toReversed()) {
+    const message = { title, body, tag, ...(next ? { next, server: PUSH_SERVER, secret: device.secret } : {}) };
+    next = { at, ...(ttl ? { ttl } : {}), body: toBase64(await encryptPush(new TextEncoder().encode(padded(JSON.stringify(message))), device.push.keys)) };
   }
   prepared = next && { key: keyOf(list), ...next };
 }
@@ -94,10 +112,13 @@ async function prepare(list) {
 let soon;
 export function restChanged() {
   clearTimeout(soon);
-  soon = setTimeout(() => { if (pushing() && state.active) prepare(pending()).catch(() => {}); }, 300);
+  soon = setTimeout(() => {
+    const list = pushing() ? pending() : [];
+    if (list.length && prepared?.key !== keyOf(list)) prepare(list).catch(() => {});
+  }, 300);
 }
 
-const send = (path, data) => navigator.sendBeacon(`${PUSH_SERVER}/${path}`, new Blob([JSON.stringify(data)], { type: "text/plain" }));
+const send = (path, data) => navigator.sendBeacon(`${PUSH_SERVER}/${path}`, new Blob([JSON.stringify({ ...data, secret: device.secret })], { type: "text/plain" }));
 
 /** Remove the alerts shown so far from the phone's notification list. */
 const clearAlerts = () => navigator.serviceWorker?.ready.then((r) => r.getNotifications())
@@ -106,7 +127,7 @@ const clearAlerts = () => navigator.serviceWorker?.ready.then((r) => r.getNotifi
 /** The app is on the screen: what was requested is not needed any more, and the workout is not idle. */
 function shown() {
   clearAlerts();
-  if (pushing()) send("cancel", { endpoint: device.push.endpoint });
+  if (pushing()) send("cancel", {});
   touch();
 }
 
@@ -114,7 +135,7 @@ function touch() {
   touched = Date.now();
   if (reminded) clearAlerts();
   reminded = 0;
-  if (state.active) restChanged();
+  restChanged();
 }
 
 document.addEventListener("visibilitychange", async () => {
@@ -123,7 +144,7 @@ document.addEventListener("visibilitychange", async () => {
   const list = pending();
   if (!list.length) return;
   if (prepared?.key !== keyOf(list)) await prepare(list).catch(() => {});
-  if (prepared?.key === keyOf(list) && document.visibilityState === "hidden") send("schedule", { endpoint: device.push.endpoint, at: prepared.at, body: prepared.body });
+  if (prepared?.key === keyOf(list) && document.visibilityState === "hidden") send("schedule", { endpoint: device.push.endpoint, at: prepared.at, body: prepared.body, ttl: prepared.ttl });
 });
 for (const type of ["pointerdown", "input"]) document.addEventListener(type, touch, { passive: true, capture: true });
 
