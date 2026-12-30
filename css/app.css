@@ -627,6 +627,8 @@ button.stat { border: 2px solid transparent; text-align: left; }
 .hist-meta { margin: 2px 0 8px; }
 .hist-line { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; padding: 3px 0; border-top: 1px solid var(--line); }
 .plan-row > .pr-val { min-width: 0; }
+.card > .cardio-time { border-top: 0; padding: 8px 0 0; align-items: baseline; }
+.cardio-time b { font-size: 17px; font-weight: 650; }
 .hist-line > .num, .plan-row > .num { flex: none; white-space: nowrap; }
 .pr-badge {
   font-size: 12px; font-weight: 700; color: var(--accent-text); white-space: nowrap;

@@ -30,6 +30,7 @@ MATCH = {
     "chest-press-machine": "Machine Bench Press",
     "push-up": "Pushups",
     "decline-deficit-push-ups": "Decline Push-Up",
+    "push-up-feet-up": "Decline Push-Up",
     "incline-bench-press-barbell": "Barbell Incline Bench Press - Medium Grip",
     "incline-bench-press-dumbbell": "Incline Dumbbell Press",
     "incline-bench-press-smith-machine": "Smith Machine Incline Bench Press",
@@ -49,7 +50,6 @@ MATCH = {
     "arnold-press-dumbbell": "Arnold Dumbbell Press",
     "shoulder-press-machine": "Machine Shoulder (Military) Press",
     "shoulder-press-plate-loaded": "Leverage Shoulder Press",
-    "pike-push-up": "Handstand Push-Ups",
     "lateral-raise-dumbbell": "Side Lateral Raise",
     "lateral-raise-cable": "Cable Seated Lateral Raise",
     "front-raise-dumbbell": "Front Dumbbell Raise",
@@ -150,6 +150,12 @@ MATCH = {
 
 # Entries of the database without steps get written ones.
 STEPS = {
+    "push-up-feet-up": [
+        "Put your feet on a chair, bed or bench and your hands on the floor, a little wider than your shoulders. Your body is one straight line.",
+        "Tighten your abs and glutes, so that your lower back does not sag.",
+        "Lower your chest to just above the floor, with your elbows at an angle of about 45 degrees to your body.",
+        "Push the floor away until your arms are straight. The higher your feet, the harder it gets."
+    ],
     "side-plank": [
         "Lie on your side with your legs straight and your forearm on the floor under your shoulder.",
         "Lift your hips until your body forms a straight line from your head to your feet.",
@@ -166,6 +172,18 @@ OWN = {
         "Come up to standing tall over the first 20 meters or so. Keep your hips high, and let your feet land under your body, not in front of it.",
         "Drive your arms from the shoulders, and keep your face, neck and hands loose.",
         "Slow down gradually after the line. Walk back and rest until you can run the next one just as fast."
+    ],
+    "pike-push-up": [
+        "Start in a push-up position and walk your feet toward your hands, until your hips are high and your body is an upside-down V. Keep your legs as straight as is comfortable.",
+        "Bend your elbows and lower the top of your head toward the floor, just in front of your hands.",
+        "Push the floor away until your arms are straight again. Your hips stay high the whole time.",
+        "To make it easier, walk your feet further back. To make it harder, put them on a chair or a step."
+    ],
+    "lunge-bodyweight": [
+        "Stand tall with your feet hip-width apart and your hands on your hips.",
+        "Take a big step forward and lower yourself straight down, until your back knee is just above the floor. Keep your upper body upright.",
+        "Push through the heel of your front foot to stand up again, and bring your feet together.",
+        "Switch legs. To make it harder, hold a dumbbell in each hand and log their weight."
     ],
     "squat-bodyweight": [
         "Stand with your feet about shoulder-width apart and your toes turned out a little. Hold your arms in front of you for balance.",

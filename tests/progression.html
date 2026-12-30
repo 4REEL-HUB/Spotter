@@ -10,7 +10,7 @@ import { patch } from "../js/patch.js";
 import { dateTicks, defaultRange } from "../js/charts.js";
 import { advise, freshStartAfter, backOnTop } from "../js/goal.js";
 import { VERSION } from "../js/version.js";
-import { DEFAULT_AVOID, LOW_PRIORITY, cleanProgram, trainingValue, warmupFor, builtinDays, splitDays, dayOf, dayPlan, template, proposeChange } from "../js/program.js";
+import { DEFAULT_AVOID, LOW_PRIORITY, cleanProgram, trainingValue, warmupFor, builtinDays, splitDays, dayOf, dayPlan, template, proposeChange, withReady } from "../js/program.js";
 import { state, cleanSettings, storedSettings } from "../js/state.js";
 import { parseCsv, csvKind, weighIns, strongSessions, splitWeighted } from "../js/strong.js";
 import { encrypt, decrypt, deriveKey, stable } from "../js/sync.js";
@@ -294,6 +294,15 @@ check("clean: bad exercise ids are dropped and numbers converted", hostile.exerc
 check("clean: text fields get defaults", [hostile.name, hostile.durationMin], ["Workout", null]);
 const prog = cleanProgram({ version: 2, split: "ppl", custom: [{ id: "t-1", name: "<b>", slots: [{ id: "s1", ex: "dip", sets: 99 }, { id: "s2", ex: "<x>" }] }, { id: "<x>", slots: [] }],
   extra: [{ id: "custom-a", name: "A", muscle: "<script>", load: "add" }], exercises: { "bench-press-barbell": { reps: [4, 6], rir: "x", increment: 2.5, restSec: "y" } } });
+{
+  const slots = (list) => list.map(([ex, sets]) => ({ id: `home-${ex}`, ex, sets }));
+  const first = [["pull-up", 4], ["push-up", 4], ["dip", 3], ["inverted-row-bodyweight", 3], ["bulgarian-split-squat-bodyweight", 3]];
+  const of = (list) => withReady({ version: 3, custom: list });
+  const names = (x) => x.custom.map((t) => `${t.id} ${t.slots.length}`);
+  check("templates: the first Home becomes the new one, and Travel and Sprints are added", names(of([{ id: "home", name: "Home", slots: slots(first) }])), ["home 10", "travel 8", "sprints 1"]);
+  check("templates: a changed Home stays, a deleted one stays away", [names(of([{ id: "home", name: "Home", slots: slots(first.slice(1)) }]))[0], names(of([]))], ["home 4", ["travel 8", "sprints 1"]]);
+  check("templates: they are added once", names(withReady({ ...of([]), custom: [] })), []);
+}
 check("clean: program templates keep only valid ids", prog.custom, [{ id: "t-1", name: "<b>", slots: [{ id: "s1", ex: "dip", sets: 10, superset: false, finisher: "" }] }]);
 check("clean: a template keeps its cardio, known kinds only", cleanProgram({ version: 3, custom: [{ id: "t-1", name: "Boxing", slots: [{ id: "a", cardio: "boxing" }, { id: "b", ex: "pull-up", sets: 2 }, { id: "c", cardio: "constructor", ex: null }] }] }).custom[0].slots.slice(0, 2).map((s) => s.cardio ?? s.ex), ["boxing", "pull-up"]);
 check("clean: extra exercises get fixed fields", prog.extra[0].muscle + prog.extra[0].load, "othernone");

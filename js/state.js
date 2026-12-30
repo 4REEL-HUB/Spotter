@@ -3,7 +3,7 @@
 import { kv, sessionStore } from "./db.js";
 import { loadLibrary } from "./library.js";
 import { weighSets, indexByExercise, lastBySlot, usageCounts, sessionRecords } from "./history.js";
-import { builtinDays, defaultProgram, migrateProgram } from "./program.js";
+import { builtinDays, defaultProgram, migrateProgram, withReady } from "./program.js";
 import { splitWeighted } from "./strong.js";
 import { SOUNDS, DEFAULT_SOUND } from "./sounds.js";
 
@@ -96,7 +96,7 @@ export async function loadState() {
   Object.assign(state, { library, days: builtinDays(library), active: active ?? null, sessions, deleted: deleted ?? {} });
   state.settings = cleanSettings(settings ?? {});
   addCustomExercises(program?.extra);
-  state.program = program ? migrateProgram(program) : defaultProgram();
+  state.program = program ? withReady(migrateProgram(program)) : defaultProgram();
   state.weights = weights ?? {};
   // A list of daily body data ("body", from a backup of the import script) becomes weigh-ins.
   if (body) {

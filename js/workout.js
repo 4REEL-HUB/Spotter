@@ -10,7 +10,7 @@ import { planExercise, planComeback, nextSetWeight, warmupSets, pulldownWarmups,
 import { state, freshSince, exercise, bodyweight, saveActive, saveProgram, saveSessions } from "./state.js";
 import { splitWeighted } from "./strong.js";
 import { template, rotation, dayPlan, targetFor, restFor, warmupFor, setTrainingValue, ownTemplate, createTemplate, setTemplateSlots,
-  setSlotOption, plainBodyweight, avoided, byUse } from "./program.js";
+  setSlotOption, AWAY, plainBodyweight, avoided, byUse } from "./program.js";
 import { afterSet, firstOpen as firstOpenIn } from "./rest.js";
 import { carryDown } from "./carry.js";
 import { toggleLink, moveLinked, removeLinked } from "./reorder.js";
@@ -85,6 +85,12 @@ function usualSets(id, goal, advice) {
   return goal === "maintain" ? last : advice.away ? Math.max(1, Math.round(last * 0.7)) : last + 1;
 }
 
+/** The sets of an exercise in a slot. Sprints are fewer after time away, and one more than last time in an attack. */
+export function slotSets(id, slot, advice = adviceFor(id)) {
+  if (!isSprint(exercise(id)) || !advice || advice.goal === "maintain") return slot.sets;
+  return advice.away ? Math.max(1, Math.round(slot.sets * 0.7)) : Math.max(slot.sets, usualSets(id, advice.goal, advice));
+}
+
 /** The lat pulldown to warm up on: the one used most, of those that are not avoided. */
 const pulldown = () => [...state.library.exercises.keys()].filter((id) => id.startsWith("lat-pulldown") && !avoided(id)).sort(byUse())[0];
 
@@ -100,7 +106,7 @@ function warmupsFor(id, workKg, home = atHome()) {
 }
 /** Whether a training day or template has only exercises with the body, for a workout at home. */
 const homeOnly = (ids) => ids.length > 1 && ids.every(plainBodyweight);
-const atHome = () => Boolean(state.active?.template) && homeOnly(state.active.exercises.map((x) => x.ex));
+const atHome = () => Boolean(state.active?.template) && (AWAY.has(state.active.template) || homeOnly(state.active.exercises.map((x) => x.ex)));
 
 /** The parts of an entry that hold its goal: `push` is what the switch offers beside maintenance, and `why`
  *  the reason of the advice, which `advised` holds. */
@@ -134,9 +140,9 @@ export async function startWorkout(templateId) {
   const t = templateId ? template(templateId) : null;
   let attacks = 0;
   const day = t ? dayPlan(t) : [];
-  const home = homeOnly(day.map((x) => x.id));
+  const home = AWAY.has(t?.id) || homeOnly(day.map((x) => x.id));
   const planned = ({ slot, id, rotated }) => {
-    const entry = entryFor(id, slot, slot.sets, attacks, home);
+    const entry = entryFor(id, slot, slotSets(id, slot, adviceFor(id, attacks)), attacks, home);
     if (entry.goal === "attack") attacks += 1;
     return { ...entry, ...(rotated ? { rotated } : {}) };
   };
@@ -197,8 +203,9 @@ export async function setGoal(e, goal) {
   const advice = adviceFor(entry.ex, attacksToday(e));
   Object.assign(entry, { goal, push: entry.push ?? advice.push });
   const untouched = (s) => !s.done && !s.edited && !s.repsEdited && !s.distEdited;
-  if (isSprint(ex) && !entry.slot) {
-    const n = usualSets(entry.ex, goal, advice), work = () => entry.sets.filter(isWorking);
+  if (isSprint(ex)) {
+    const slot = template(state.active.template)?.slots.find((s) => s.id === entry.slot);
+    const n = slot ? slotSets(entry.ex, slot, { ...advice, goal }) : usualSets(entry.ex, goal, advice), work = () => entry.sets.filter(isWorking);
     while (work().length < n) addWorkingSet(entry, () => ({ ...entryFor(entry.ex, null, 1).sets[0] }));
     while (work().length > n && untouched(work().at(-1))) entry.sets.splice(entry.sets.indexOf(work().at(-1)), 1);
   }

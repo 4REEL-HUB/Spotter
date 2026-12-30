@@ -81,9 +81,9 @@ export function exerciseCategory(id) {
 }
 export const CATEGORY_LABEL = { heavy: "Barbell compounds", compound: "Other compounds", isolation: "Isolations" };
 
-/** The squat and deadlift without a weight. They rest like other compounds, and a built-in day does not
+/** The squat, deadlift and lunge without a weight. They rest like other compounds, and a built-in day does not
  *  pick them for a squat or hinge slot by itself, where they are no stand-in for a loaded exercise. */
-const UNLOADED = new Set(["squat-bodyweight", "deadlift-bodyweight"]);
+const UNLOADED = new Set(["squat-bodyweight", "deadlift-bodyweight", "lunge-bodyweight"]);
 
 /** Movement patterns of squat and deadlift variations, leg press included, which rest
  *  settings.restSquatHinge. */
@@ -136,11 +136,28 @@ export function setTrainingValue(scope, id, key, value) {
   return saveProgram();
 }
 
-const HOME = { id: "home", name: "Home", slots: [
-  ["pull-up", 4], ["push-up", 4], ["dip", 3], ["inverted-row-bodyweight", 3], ["bulgarian-split-squat-bodyweight", 3],
-].map(([ex, sets]) => ({ id: `home-${ex}`, ex, sets })) };
+const ready = (id, name, slots) => ({ id, name, slots: slots.map(([ex, sets]) => ({ id: `${id}-${ex}`, ex, sets })) });
+/** The templates that come with the app: at home with a bar and light dumbbells, on the road without anything, and sprints. */
+const HOME = ready("home", "Home", [["pull-up", 4], ["push-up-feet-up", 3], ["push-up", 2], ["lunge-bodyweight", 3], ["deadlift-bodyweight", 3], ["dip", 3],
+  ["lateral-raise-dumbbell", 3], ["bicep-curl-dumbbell", 3], ["standing-calf-raise-bodyweight", 3], ["crunch", 2]]);
+const TRAVEL = ready("travel", "Travel", [["push-up", 4], ["lunge-bodyweight", 4], ["squat-bodyweight", 3], ["deadlift-bodyweight", 3], ["pike-push-up", 3],
+  ["bench-dip", 3], ["standing-calf-raise-bodyweight", 3], ["crunch", 3]]);
+const SPRINTS = ready("sprints", "Sprints", [["sprint", 6]]);
+/** The workouts away from the gym, where there is no lat pulldown to warm up on. */
+export const AWAY = new Set(["home", "travel"]);
+const FIRST_HOME = "pull-up 4,push-up 4,dip 3,inverted-row-bodyweight 3,bulgarian-split-squat-bodyweight 3";
 
-export const defaultProgram = () => ({ version: 3, split: "full-body", custom: [structuredClone(HOME)], slots: {}, exercises: {}, extra: [], keep: {},
+/** A program with the templates that came later, added once (`ready`), so that one the user deletes stays away. The
+ *  first Home becomes the new one, unless the user changed it. */
+export function withReady(p) {
+  if (p.ready) return p;
+  const same = (t) => t.id === "home" && t.slots.map((s) => `${s.ex} ${s.sets}${s.superset ? "+" : ""}${s.finisher || ""}`).join() === FIRST_HOME;
+  const custom = p.custom.map((t) => (same(t) ? { ...structuredClone(HOME), name: t.name } : t));
+  const added = [TRAVEL, SPRINTS].filter((t) => !custom.some((x) => x.id === t.id)).map((t) => structuredClone(t));
+  return { ...p, custom: [...custom, ...added], ready: 1 };
+}
+
+export const defaultProgram = () => ({ version: 3, ready: 1, split: "full-body", custom: [HOME, TRAVEL, SPRINTS].map((t) => structuredClone(t)), slots: {}, exercises: {}, extra: [], keep: {},
   favorites: [...DEFAULT_FAVORITES], phases: [] });
 
 /** Diet phases, each from its date until the next one. */
@@ -194,7 +211,7 @@ export function cleanProgram(raw) {
     exercises[id] = { ...cleanValues({ rest: t.restSec, ...t }), ...(Number.isFinite(t.increment) ? { increment: t.increment } : {}) };
   }
   return {
-    version: 3, split: typeof p.split === "string" ? p.split : "full-body",
+    version: 3, ...(p.ready ? { ready: 1 } : {}), split: typeof p.split === "string" ? p.split : "full-body",
     custom: (p.custom ?? []).filter((t) => ID.test(t?.id) && Array.isArray(t.slots)).map((t) => ({
       id: t.id, name: name(t.name), ...(t.fork ? { fork: true } : {}),
       slots: t.slots.filter((s) => ID.test(s?.id) && (isCardio(s) || ID.test(s.ex))).map((s) => (isCardio(s) ? { id: s.id, cardio: s.cardio } : { id: s.id, ex: s.ex, sets: Math.min(10, Math.max(1, Math.round(Number(s.sets)) || 3)),

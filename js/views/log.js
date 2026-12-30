@@ -1,7 +1,6 @@
 // History: logged sessions by month with their exercises and best sets, and the page of one
 // session, which can also be edited (see editor.js).
 
-import { confetti } from "../confetti.js";
 import { state, freshSince, exercise, bodyweight, saveSessions, deleteSession } from "../state.js";
 import { working, volumeOf, bestSet, setCount, setE1rm, sessionBest, recentBest } from "../history.js";
 import { actions, icon, ask, choose, esc, fmtDate, fmtKg, fmtLoad, onOther, fitName, plural, ordinal, toast, sprintSet, carrySet, RECORD_LABEL, LIFT_LABEL, liftText } from "../ui.js";
@@ -16,7 +15,11 @@ import "./calendar.js";
 
 const PAGE = 30;
 /** The cardio of a session, one line each. */
-const cardioLines = (s, cls) => (s.cardio ?? []).map((c) => `<div class="${cls}"><span>${CARDIO[c.kind]}</span><span class="num muted">${c.min} min${c.bpm ? ` · <span class="peak" aria-label="Peak heart rate">${icon.heart}${c.bpm}</span>` : ""}</span></div>`).join("");
+const peakBpm = (c) => (c.bpm ? `<span class="peak" aria-label="Peak heart rate">${icon.heart}${c.bpm}</span>` : "");
+const cardioLines = (s) => (s.cardio ?? []).map((c) => `<div class="hist-line"><span>${CARDIO[c.kind]}</span><span class="num muted">${c.min} min${c.bpm ? ` · ${peakBpm(c)}` : ""}</span></div>`).join("");
+/** The cardio of a workout on its own page: a card per activity, titled by its name, with its minutes and peak heart rate. */
+const cardioCards = (s) => (s.cardio ?? []).map((c) => `<section class="card"><div class="eyebrow">${CARDIO[c.kind]}</div>
+      <div class="plan-row cardio-time"><b class="num">${c.min} min</b><span class="num muted">${peakBpm(c)}</span></div></section>`).join("");
 /** "W", "D" or "M" for warm-ups, drop sets and myo-reps mini-sets; working sets are numbered. */
 const setLabel = (x) => (x.warmup ? "W" : x.type === "drop" ? "D" : x.type === "myo" ? "M" : null);
 const time = (d) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -60,7 +63,7 @@ export function historyView() {
         </div>
         <div class="small muted hist-meta">${[...(s.exercises.length ? [plural(setCount(sets), "working set"), ...(volumeOf(sets) ? [`${Math.round(volumeOf(sets)).toLocaleString()} kg`] : [])] : []),
           ...(sessionCardio(s) ? [`${sessionCardio(s)} min of cardio`] : [])].join(" · ")}</div>
-        ${lines}${cardioLines(s, "hist-line")}
+        ${lines}${cardioLines(s)}
       </a>`);
   }
   const more = state.sessions.length > shown.length ? `<button class="btn block" data-action="more-history">Show more</button>` : "";
@@ -127,7 +130,7 @@ export function summaryView(id) {
       ${prs.length ? `<section class="card"><h3 class="pr-title">${plural(prs.length, "personal record")}</h3>${lines}</section>` : ""}
       ${recentBestCard(s, prs)}
       ${freshCard(s)}
-      ${s.cardio ? `<section class="card"><div class="eyebrow">Cardio</div>${cardioLines(s, "plan-row")}</section>` : ""}
+      ${cardioCards(s)}
       <a class="btn block primary" href="#today">Done</a>
       <a class="btn block" style="margin-top:8px" href="#session-${encodeURIComponent(id)}">View workout</a>`,
   };
@@ -143,10 +146,9 @@ export function sessionView(id) {
   };
 }
 
-/** The screen that finishing the last workout gave, once more, with its confetti. */
+/** The screen that finishing the last workout gave, once more. The confetti is only for finishing. */
 actions.overview = ({ id }) => {
   location.hash = `#done-${encodeURIComponent(id)}`;
-  confetti();
   return "keep";
 };
 
@@ -163,7 +165,7 @@ function viewBody(s) {
     </div>
     ${state.sessions.at(-1) === s ? `<button class="btn block primary" style="margin-bottom:12px" data-action="overview" data-id="${esc(s.id)}">Overview</button>` : ""}
     ${prs.length ? `<div class="pr-strip">${plural(prs.length, "personal record")}</div>` : ""}
-    ${s.cardio ? `<section class="card"><div class="eyebrow">Cardio</div>${cardioLines(s, "plan-row")}</section>` : ""}
+    ${cardioCards(s)}
     ${s.exercises.map((e) => viewCard(e, prs)).join("")}`;
 }
 
@@ -208,7 +210,7 @@ function viewCard(e, prs) {
     </div></div>`).join("");
   // The bests of this workout in plain text, and those that are records as pills below them.
   const stats = [
-    ...(best ? [["e1rm", "Best 1RM", `${Math.round(best.e1rm)} kg`], ["volume", "Set volume", `${Math.round(best.volume).toLocaleString()} kg`]] : []),
+    ...(best ? [["e1rm", "Best 1RM", `${Math.round(best.e1rm)} kg`], ["volume", "Highest set volume", `${Math.round(best.volume).toLocaleString()} kg`]] : []),
     ...mine.filter((r) => r.kind === "weight" || !best).map((r) => [r.kind, RECORD_LABEL[r.kind], r.kind === "weight" ? `${fmtKg(r.value)} kg` : `${Math.round(r.value).toLocaleString()} kg`]),
   ];
   const plain = stats.filter(([kind]) => !isPr(kind)).map(([, label, value]) => `<span>${label} <b class="num">${value}</b></span>`).join("");

@@ -6,8 +6,8 @@
 import { state, exercise, saveProgram } from "../state.js";
 import { template, splits, activeSplit, rotation, dayPlan, ownTemplate, createTemplate, addTemplateSlot, addTemplateCardio, replaceTemplateSlot,
   forkDay, resetDay, slotLabel, FINISHERS, FINISHER_LABEL } from "../program.js";
-import { suggestedTemplateId, adviceFor, planFor, startWorkout } from "../workout.js";
-import { sessionsWithin } from "../history.js";
+import { suggestedTemplateId, adviceFor, planFor, slotSets, startWorkout } from "../workout.js";
+import { sessionsWithin, muscleStats } from "../history.js";
 import { RETURN_AFTER_DAYS, daysBetween } from "../progression.js";
 import { CARDIO, cardioWithin, mixedList } from "../cardio.js";
 import { cardioButtons } from "./cardio.js";
@@ -27,6 +27,24 @@ function contents(t, sets = "sets") {
 /** The exercises of a workout, each given as a part of the page, with its cardio in between. */
 const inOrder = (t, exercises, cardio) => mixedList({ exercises, cardio: t.cardio }).map(({ e, c }) => (e == null ? cardio(CARDIO[t.cardio[c].kind]) : exercises[e]));
 
+/** Days since the last sprints after which they come up as an option, and the days of rest that the legs need for them. */
+const SPRINTS_AFTER = 10, LEGS_REST = 2;
+/** A reminder that sprints are an option, once it has been a while and the legs are rested, or "". */
+function sprintsCard() {
+  const own = ownTemplate("sprints");
+  if (!own?.slots.some((s) => isSprint(exercise(s.ex))) || !state.sessions.length) return "";
+  const now = new Date(), last = state.index.get("sprint")?.at(-1)?.date;
+  if (last && daysBetween(last, now) <= SPRINTS_AFTER) return "";
+  const stats = muscleStats(state.sessions, state.library, now);
+  if (["quads", "hamstrings"].some((m) => (stats.get(m)?.daysSince ?? LEGS_REST) < LEGS_REST)) return "";
+  return `
+    <section class="card">
+      <h2>${esc(own.name)}</h2>
+      <div class="small muted" style="margin-bottom:12px">${last ? `Last time ${since(last)} ago · legs` : "Legs"} rested</div>
+      <button class="btn block" data-action="start" data-id="sprints">Start sprints</button>
+    </section>`;
+}
+
 export function today() {
   const suggested = suggestedTemplateId();
   const own = state.program.custom.filter((x) => !x.fork);
@@ -40,14 +58,14 @@ export function today() {
   const rows = inOrder(t, dayPlan(t).map(({ slot, id, rotated }) => {
     const advice = adviceFor(id, attacks);
     if (advice?.goal === "attack") attacks += 1;
-    const plan = planFor(id, slot.sets, advice?.goal, advice);
+    const plan = planFor(id, slotSets(id, slot, advice), advice?.goal, advice);
     const first = plan.sets[0];
     const body = bodyOnly(exercise(id)) && !first.kg;
     const load = body ? `${first.reps} reps` : first.kg == null ? "choose" : isSprint(exercise(id)) ? `${first.dist} m` : `${fmtLoad(first.kg, exercise(id))} kg`;
     return `
       <div class="plan-row">
         <div class="grow"><div class="eyebrow">${esc(slot.name ? slotLabel(slot, id) : exercise(id).muscle)}</div><div class="ellipsis">${starMark(id)} ${esc(exercise(id).name)}</div>${rotated ? `<div class="small muted ellipsis">Replaces ${esc(exercise(rotated.from).name)}</div>` : ""}</div>
-        <div class="target num">${load}<div class="small muted">${body ? plural(slot.sets, "set") : first.dist ? (isSprint(exercise(id)) ? plural(slot.sets, "sprint") : `${slot.sets} × ${first.dist} steps`) : `${slot.sets} × ${first.reps}`}${slot.finisher ? ` + ${slot.finisher === "drop" ? "drop" : "myo"}` : ""}</div></div>
+        <div class="target num">${load}<div class="small muted">${body ? plural(slot.sets, "set") : first.dist ? (isSprint(exercise(id)) ? plural(plan.sets.length, "sprint") : `${slot.sets} × ${first.dist} steps`) : `${slot.sets} × ${first.reps}`}${slot.finisher ? ` + ${slot.finisher === "drop" ? "drop" : "myo"}` : ""}</div></div>
         <div>${modeBadge(plan.mode)}</div>
       </div>`;
   }), (name) => `
@@ -107,6 +125,7 @@ export function today() {
       <div class="small muted">Add exercises as you go</div>
       <button class="btn primary block" style="margin-top:12px" data-action="start-empty">Start empty workout</button>
     </section>
+    ${chosen === "sprints" ? "" : sprintsCard()}
     <section class="card">
       <h2>Cardio</h2>
       <div class="small muted" style="margin-bottom:12px">Starts the clock</div>

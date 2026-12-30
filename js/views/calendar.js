@@ -1,12 +1,12 @@
 // The workout calendar: a sheet from the top of the screen with every month since January 2020,
 // which scrolls up and down and opens with the current month in full. A day with a workout has a check mark,
-// and today has an outline around both.
+// and today has an outline around both. A tap on a day with a workout opens it, or asks which one when there are more.
 // The bar at its foot drags it to any size up to the whole screen, which it keeps until it closes. Let
 // go in motion, it glides on a little; a strong swipe down fills the screen and one up closes the
 // sheet. A tap on the bar or beside the sheet closes it too, and so does letting go near the top.
 
 import { state } from "../state.js";
-import { actions, esc, fmtDate, icon, overlay } from "../ui.js";
+import { actions, choose, esc, fmtDate, icon, overlay } from "../ui.js";
 import { onPull } from "../pull.js";
 
 /** The height in px under which the sheet closes when the bar is let go. */
@@ -28,8 +28,9 @@ function monthHtml(year, month, days, today) {
   const cells = Array.from({ length: new Date(year, month + 1, 0).getDate() }, (_, i) => {
     const date = `${year}-${pad(month + 1)}-${pad(i + 1)}`;
     const on = days.has(date);
-    return `<div class="cal-day ${on ? "on" : ""} ${date === today ? "today" : ""}" ${date === today ? `aria-current="date"` : ""} ${i ? "" : `style="grid-column-start:${((first.getDay() + 6) % 7) + 1}"`}>
-      ${i + 1}<span class="cal-check" ${on ? `role="img" aria-label="Workout"` : ""}>${on ? icon.check : ""}</span></div>`;
+    const tag = on ? "button" : "div";
+    return `<${tag} class="cal-day ${on ? "on" : ""} ${date === today ? "today" : ""}" ${on ? `data-day="${date}"` : ""} ${date === today ? `aria-current="date"` : ""} ${i ? "" : `style="grid-column-start:${((first.getDay() + 6) % 7) + 1}"`}>
+      ${i + 1}<span class="cal-check" ${on ? `role="img" aria-label="Workout"` : ""}>${on ? icon.check : ""}</span></${tag}>`;
   }).join("");
   return `<section class="cal-month"><div class="eyebrow">${esc(fmtDate(first, { month: "long", year: "numeric" }))}</div><div class="cal-grid">${cells}</div></section>`;
 }
@@ -68,15 +69,23 @@ export function openCalendar() {
   bg.animate([clear, {}], motion);
 
   let closing = false;
-  const close = () => {
+  const close = (then) => {
     if (closing) return;
     closing = true;
     bg.style.pointerEvents = "none";
     bg.animate([{}, clear], { ...motion, fill: "forwards" });
-    sheet.animate([{}, { transform: "translateY(-100%)" }], { ...motion, fill: "forwards" }).finished.then(() => bg.remove());
+    sheet.animate([{}, { transform: "translateY(-100%)" }], { ...motion, fill: "forwards" }).finished.then(() => { bg.remove(); then?.(); });
+  };
+  const show = async (date) => {
+    const list = state.sessions.filter((s) => s.start.startsWith(date));
+    const id = list.length === 1 ? list[0].id : await choose(fmtDate(new Date(list[0].start), { weekday: "long", day: "numeric", month: "long" }),
+      list.map((s) => ({ key: s.id, label: `${s.name} · ${s.start.slice(11, 16)}` })));
+    if (id) close(() => { location.hash = `#session-${encodeURIComponent(id)}`; });
   };
   bg.addEventListener("click", (event) => {
     event.stopPropagation();
+    const day = event.target.closest("[data-day]");
+    if (day && !closing) return show(day.dataset.day);
     if (event.target === bg || (event.target.closest(".cal-foot") && !stopped)) close();
   });
   let gliding = 0;      // the frame of a glide that is under way, else 0

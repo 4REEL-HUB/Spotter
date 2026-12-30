@@ -6,6 +6,7 @@ bench-press-smith-machine,Bench Press (Smith Machine),chest,horizontal-press,mac
 decline-bench-press-barbell,Decline Bench Press (Barbell),chest,horizontal-press,barbell,none,2.5,,,
 chest-press-machine,Chest Press (Machine),chest,horizontal-press,machine,none,2.5,,,
 push-up,Push Up,chest,horizontal-press,bodyweight,add,0,,,65
+push-up-feet-up,Push Up (Feet Up),chest,horizontal-press,bodyweight,add,0,Decline Push Up|Feet Elevated Push Up,,75
 decline-deficit-push-ups,Decline Deficit Push Ups,chest,horizontal-press,bodyweight,add,0,,,75
 incline-bench-press-barbell,Incline Bench Press (Barbell),chest,incline-press,barbell,none,2.5,,,
 incline-bench-press-dumbbell,Incline Bench Press (Dumbbell),chest,incline-press,dumbbell,none,4,,,
@@ -72,6 +73,7 @@ leg-press,Leg Press,quads,leg-press,plate,none,5,,,
 seated-leg-press-machine,Seated Leg Press (Machine),quads,leg-press,machine,none,5,,,
 bulgarian-split-squat,Bulgarian Split Squat,quads,lunge,dumbbell,none,4,,,85
 bulgarian-split-squat-bodyweight,Bulgarian Split Squat (Bodyweight),quads,lunge,bodyweight,add,0,,,85
+lunge-bodyweight,Lunge (Bodyweight),quads,lunge,bodyweight,add,0,Bodyweight Lunge|Walking Lunge,,85
 lunge-dumbbell,Lunge (Dumbbell),quads,lunge,dumbbell,none,4,,grip:0.5,85
 lunge-barbell,Lunge (Barbell),quads,lunge,barbell,none,2.5,,,85
 leg-extension-machine,Leg Extension (Machine),quads,leg-extension,machine,none,5,,,

@@ -81,8 +81,8 @@ export function setsText(sets, ex) {
 export const RECORD_LABEL = { e1rm: "Est. 1RM", weight: "Heaviest lift", volume: "Set volume" };
 
 const MODE_LABEL = { up: "▲ Heavier", reps: "+ Reps", down: "▼ Lighter", return: "↺ Easy start", new: "New" };
-/** The badge of a plan's mode (see planExercise). A repeat of last time has none. */
-export const modeBadge = (mode) => (mode === "same" ? "" : `<span class="badge mode-${mode}">${MODE_LABEL[mode]}</span>`);
+/** The badge of a plan's mode (see planExercise). Keeping the weight or repeating last time has none. */
+export const modeBadge = (mode) => (MODE_LABEL[mode] ? `<span class="badge mode-${mode}">${MODE_LABEL[mode]}</span>` : "");
 
 const svg = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 export const icon = {

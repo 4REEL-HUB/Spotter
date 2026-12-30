@@ -121,7 +121,7 @@ function trackCards(entries, e) {
 /** The metrics that the graph can show instead of the lift itself: `value` of a workout's sets, or their running `sum`. */
 const GRAPHS = {
   e1rm: { label: "Est. 1RM", value: (sets, e) => sessionBest(sets, e, bodyweight()).e1rm },
-  bestSet: { label: "Best set volume", value: (sets, e) => sessionBest(sets, e, bodyweight()).volume },
+  bestSet: { label: "Highest set volume", value: (sets, e) => sessionBest(sets, e, bodyweight()).volume },
   workout: { label: "Highest workout volume", value: (sets) => volumeOf(sets) },
   totalReps: { label: "Total reps across sets", unit: "reps", value: (sets) => sets.reduce((a, s) => a + s.reps, 0) },
   total: { label: "Cumulative volume", value: (sets) => volumeOf(sets), sum: true },
@@ -189,7 +189,7 @@ function recordsCard(entries, e) {
   const rows = [
     e.load === "subtract" ? "" : row("Heaviest lift", "heaviest", (v) => fmtLoad(v, e), reps, "lift"),
     row(`Est. 1RM${bw}`, "e1rm", (v) => fmtKg(Math.round(v)), both),
-    row("Best set volume", "bestSet", (v) => Math.round(v).toLocaleString(), both),
+    row("Highest set volume", "bestSet", (v) => Math.round(v).toLocaleString(), both),
     row("Highest workout volume", "workout", (v) => Math.round(v).toLocaleString(), (sets) => plural(sets.length, "set")),
     row("Total reps across sets", "totalReps", String, (sets) => plural(sets.length, "set")),
   ].join("");
