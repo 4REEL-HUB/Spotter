@@ -125,7 +125,7 @@ function setsCard(s) {
     return `<div class="sum-ex"><div class="sum-head"><a href="#exercise-${e.ex}">${esc(ex?.name ?? e.ex)}</a>${max ? "<span>1RM</span>" : ""}</div>${marks.away.has(e.ex) ? `
       <div class="sum-back"><span class="pr-badge back">Welcome back · ${Math.round(marks.away.get(e.ex) / 7)} weeks</span></div>` : ""}${e.note ? `
       <div class="small muted">${esc(e.note)}</div>` : ""}${e.sets.map((x) => `
-      <div class="sum-set num ${x.warmup ? "warm" : ""}"><span class="idx">${setLabel(x) ?? ++n}</span><span class="grow"><span>${loggedText(x, ex)}</span>${marks.prs.has(x) ? ` <span class="pr-badge">${icon.trophy}${marks.prs.get(x).join(" · ")}</span>` : ""}${marks.top.has(x) ? ` <span class="pr-badge top">Back on top</span>` : ""}</span><span class="rir">${x.as ? esc(onOther(exercise(x.as)?.name ?? "")) : x.rir != null ? `RIR ${x.rir}` : ""}</span>${max ? `<span class="e1rm">${!x.warmup && !x.type ? Math.round(setE1rm(x, ex, bodyweight())) : ""}</span>` : ""}</div>`).join("")}</div>`;
+      <div class="sum-set num ${x.warmup ? "warm" : ""}"><span class="idx">${setLabel(x) ?? ++n}</span><span class="grow"><span>${loggedText(x, ex)}</span>${marks.prs.has(x) ? ` <span class="pills">${marks.prs.get(x).map((kind, i) => `<span class="pr-badge">${i ? "" : icon.trophy}${kind}</span>`).join("")}</span>` : ""}${marks.top.has(x) ? ` <span class="pr-badge top">Back on top</span>` : ""}</span><span class="rir">${x.as ? esc(onOther(exercise(x.as)?.name ?? "")) : x.rir != null ? `RIR ${x.rir}` : ""}</span>${max ? `<span class="e1rm">${!x.warmup && !x.type ? Math.round(setE1rm(x, ex, bodyweight())) : ""}</span>` : ""}</div>`).join("")}</div>`;
   }).join("");
   return list ? `<section class="card">${list}</section>` : "";
 }
