@@ -201,6 +201,13 @@ nav.tabs svg { width: 24px; height: 24px; }
 .mode-reps, .mode-new { color: var(--muted); }
 
 /* The sets of a finished workout, on its overview. */
+.sum-set .grow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.sum-set .pr-badge { padding: 2px 8px; }
+.hist-badges { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.sum-set .pr-badge svg { width: 12px; height: 12px; margin-right: 3px; vertical-align: -1px; stroke-width: 2.4; }
+.sum-back { margin: 2px 0 4px; }
+.pr-badge.top { color: var(--up); background: color-mix(in srgb, var(--up) 15%, transparent); }
+.pr-badge.back { color: var(--return); background: color-mix(in srgb, var(--return) 15%, transparent); }
 .sum-ex + .sum-ex { margin-top: 16px; }
 .sum-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
 .sum-head a { color: inherit; font-weight: 700; text-decoration: none; }

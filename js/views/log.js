@@ -2,7 +2,9 @@
 // session, which can also be edited (see editor.js).
 
 import { state, exercise, bodyweight, saveSessions, deleteSession } from "../state.js";
-import { working, volumeOf, bestSet, setCount, setE1rm, recentBest } from "../history.js";
+import { working, volumeOf, bestSet, setCount, setE1rm, setVolume, recentBest, beatsE1rm } from "../history.js";
+import { backOnTop } from "../goal.js";
+import { RETURN_AFTER_DAYS, daysBetween } from "../progression.js";
 import { actions, icon, ask, choose, esc, fmtDate, fmtKg, fmtLoad, onOther, fitName, plural, ordinal, toast, sprintSet, carrySet, RECORD_LABEL, LIFT_LABEL, liftText } from "../ui.js";
 import { isSprint, isCarry, byDistance, bodyOnly, blankSet } from "../library.js";
 import { SET_TYPES, SET_TYPE_LABEL } from "../program.js";
@@ -61,7 +63,7 @@ export function historyView() {
         <div class="row">
           <div class="grow"><b>${esc(s.name)}</b>
             <div class="small muted">${fmtDate(date)} · ${time(date)}${s.durationMin ? ` · ${s.durationMin} min` : ""}</div></div>
-          ${prs ? `<span class="pr-badge">${plural(prs, "PR")}</span>` : ""}
+          <div class="hist-badges">${prs ? `<span class="pr-badge">${plural(prs, "PR")}</span>` : ""}${marksOf(s).top.size ? `<span class="pr-badge top">Back on top</span>` : ""}</div>
         </div>
         <div class="small muted hist-meta">${[...(s.exercises.length ? [plural(setCount(sets), "working set"), ...(volumeOf(sets) ? [`${Math.round(volumeOf(sets)).toLocaleString()} kg`] : [])] : []),
           ...(sessionCardio(s) ? [`${sessionCardio(s)} min of cardio`] : [])].join(" · ")}</div>
@@ -84,14 +86,46 @@ function recentBestCard(s, prs) {
   return lines ? `<section class="card recent-best"><h3 class="pr-title">Best in the last 3 months</h3>${lines}</section>` : "";
 }
 
+const PR_SHORT = { e1rm: "1RM", weight: "Weight", volume: "Volume" };
+let marked = { of: null, by: new Map() };
+/** What to highlight in a workout, as {prs, top, away}: the kinds of record by set, the sets that brought an exercise
+ *  back on top (as during the workout, see actions.tick), and the days away by exercise after a long break. It is
+ *  kept until the log changes. */
+function marksOf(s) {
+  if (marked.of !== state.records) marked = { of: state.records, by: new Map() };
+  if (marked.by.has(s.id)) return marked.by.get(s.id);
+  const marks = { prs: new Map(), top: new Set(), away: new Map() }, bw = bodyweight();
+  const records = state.records.get(s.id) ?? [], date = new Date(s.start), seen = new Set();
+  for (const e of s.exercises) {
+    const ex = exercise(e.ex), log = state.index.get(e.ex) ?? [], sets = working(e.sets);
+    if (!ex || !sets.length || seen.has(e.ex)) continue;
+    seen.add(e.ex);
+    const valueOf = { e1rm: (x) => setE1rm(x, ex, bw), weight: (x) => x.kg, volume: setVolume };
+    for (const r of records.filter((x) => x.ex === e.ex)) {
+      const set = sets.find((x) => valueOf[r.kind](x) >= r.value - 1e-6);
+      if (set) marks.prs.set(set, [...(marks.prs.get(set) ?? []), PR_SHORT[r.kind]]);
+    }
+    const at = log.findIndex((x) => x.sessionId === s.id), before = at < 0 ? log.filter((x) => x.date < date) : log.slice(0, at);
+    if (!before.length) continue;
+    const away = daysBetween(before.at(-1).date, date);
+    if (away > RETURN_AFTER_DAYS) marks.away.set(e.ex, away);
+    const top = sets.find((x, i) => !beatsE1rm(x, sets.slice(0, i), before, ex, bw) && backOnTop(x, sets.slice(0, i), before, ex, bw, date));
+    if (top) marks.top.add(top);
+  }
+  marked.by.set(s.id, marks);
+  return marks;
+}
+
 /** Every exercise of a workout with its sets, each on one line. */
 function setsCard(s) {
+  const marks = marksOf(s);
   const list = s.exercises.map((e) => {
     const ex = exercise(e.ex), max = ex && !byDistance(ex) && !bodyOnly(ex);
     let n = 0;
-    return `<div class="sum-ex"><div class="sum-head"><a href="#exercise-${e.ex}">${esc(ex?.name ?? e.ex)}</a>${max ? "<span>1RM</span>" : ""}</div>${e.note ? `
+    return `<div class="sum-ex"><div class="sum-head"><a href="#exercise-${e.ex}">${esc(ex?.name ?? e.ex)}</a>${max ? "<span>1RM</span>" : ""}</div>${marks.away.has(e.ex) ? `
+      <div class="sum-back"><span class="pr-badge back">Welcome back · ${Math.round(marks.away.get(e.ex) / 7)} weeks</span></div>` : ""}${e.note ? `
       <div class="small muted">${esc(e.note)}</div>` : ""}${e.sets.map((x) => `
-      <div class="sum-set num ${x.warmup ? "warm" : ""}"><span class="idx">${setLabel(x) ?? ++n}</span><span class="grow">${loggedText(x, ex)}</span><span class="rir">${x.as ? esc(onOther(exercise(x.as)?.name ?? "")) : x.rir != null ? `RIR ${x.rir}` : ""}</span>${max ? `<span class="e1rm">${!x.warmup && !x.type ? Math.round(setE1rm(x, ex, bodyweight())) : ""}</span>` : ""}</div>`).join("")}</div>`;
+      <div class="sum-set num ${x.warmup ? "warm" : ""}"><span class="idx">${setLabel(x) ?? ++n}</span><span class="grow"><span>${loggedText(x, ex)}</span>${marks.prs.has(x) ? ` <span class="pr-badge">${icon.trophy}${marks.prs.get(x).join(" · ")}</span>` : ""}${marks.top.has(x) ? ` <span class="pr-badge top">Back on top</span>` : ""}</span><span class="rir">${x.as ? esc(onOther(exercise(x.as)?.name ?? "")) : x.rir != null ? `RIR ${x.rir}` : ""}</span>${max ? `<span class="e1rm">${!x.warmup && !x.type ? Math.round(setE1rm(x, ex, bodyweight())) : ""}</span>` : ""}</div>`).join("")}</div>`;
   }).join("");
   return list ? `<section class="card">${list}</section>` : "";
 }
