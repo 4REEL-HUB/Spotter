@@ -200,6 +200,18 @@ nav.tabs svg { width: 24px; height: 24px; }
 .mode-return { color: var(--return); }
 .mode-reps, .mode-new { color: var(--muted); }
 
+/* The sets of a finished workout, on its overview. */
+.sum-ex + .sum-ex { margin-top: 16px; }
+.sum-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
+.sum-head a { color: inherit; font-weight: 700; text-decoration: none; }
+.sum-head span { font-size: 13px; color: var(--muted); }
+.sum-set { display: flex; align-items: baseline; gap: 10px; padding: 3px 0; }
+.sum-set .idx { flex: none; width: 18px; color: var(--muted); }
+.sum-set .rir, .sum-set .e1rm { flex: none; color: var(--muted); text-align: right; }
+.sum-set .rir { font-size: 14px; }
+.sum-set .e1rm { width: 40px; }
+.sum-set.warm, .sum-set.warm .idx { color: var(--return); }
+
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
 .stat { background: var(--surface); border-radius: 14px; padding: 12px; }
 .stat b { display: block; font-size: 22px; letter-spacing: -0.02em; }
@@ -228,9 +240,6 @@ a.stat { color: inherit; text-decoration: none; }
 .goal:not(.attack) span:first-child { color: var(--text); }
 .goal.attack span:last-child { color: var(--accent-ink); }
 @media (prefers-reduced-motion: reduce) { .goal::before, .goal span { transition: none; } }
-.fresh p { margin: 6px 0 4px; }
-.fresh .btn { margin-top: 10px; }
-.fresh .tv-row b, .fresh .tv-row .small { display: block; }
 /* Going up is green. Going down is part of training, so it is plain text and never a warning. */
 .reason.mode-up, .reason.mode-reps, .reason .mode-up, .reason .mode-reps { color: var(--up); }
 .reason.mode-down, .reason.mode-return, .reason .mode-return, .reason .mode-hold, .badge.mode-down, .badge.mode-return { color: var(--text); }
@@ -244,13 +253,11 @@ a.stat { color: inherit; text-decoration: none; }
   padding: 9px 0 3px; border-top: 1px solid var(--line); text-align: center; line-height: 1.3;
 }
 .set-head + .set { border-top: 0; }
-.set.static { display: block; }
 .set-main {
   display: grid; grid-template-columns: 28px 1fr auto auto; align-items: center; gap: 10px;
   padding: 10px 16px; width: 100%; min-height: 48px; text-align: left;
 }
 .set .e1rm { min-width: 64px; text-align: right; font-size: 13px; color: var(--muted); }
-.best { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; color: var(--muted); }
 .pr-val { color: var(--accent-text); font-weight: 700; }
 .well-done { text-align: center; padding: 28px 0 8px; }
 .well-done h2 { font-size: 30px; letter-spacing: -0.02em; margin: 0 0 6px; }
@@ -639,8 +646,6 @@ button.stat { border: 2px solid transparent; text-align: left; }
   background: color-mix(in srgb, var(--accent) 15%, transparent); padding: 3px 8px; border-radius: 999px;
 }
 .pr-title { margin: 0 0 8px; font-size: 19px; font-weight: 750; letter-spacing: -0.01em; color: var(--accent-text); }
-.pr-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.pr-strip { margin: -4px 0 12px; font-size: 14px; font-weight: 700; color: var(--accent-text); }
 .fields { display: grid; grid-template-columns: minmax(0, 1fr) 84px; gap: 10px; }
 .edit-set {
   display: grid; grid-template-columns: 30px minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 0.7fr) 32px;

@@ -1,12 +1,11 @@
 // History: logged sessions by month with their exercises and best sets, and the page of one
 // session, which can also be edited (see editor.js).
 
-import { state, freshSince, exercise, bodyweight, saveSessions, deleteSession } from "../state.js";
-import { working, volumeOf, bestSet, setCount, setE1rm, sessionBest, recentBest } from "../history.js";
+import { state, exercise, bodyweight, saveSessions, deleteSession } from "../state.js";
+import { working, volumeOf, bestSet, setCount, setE1rm, recentBest } from "../history.js";
 import { actions, icon, ask, choose, esc, fmtDate, fmtKg, fmtLoad, onOther, fitName, plural, ordinal, toast, sprintSet, carrySet, RECORD_LABEL, LIFT_LABEL, liftText } from "../ui.js";
 import { isSprint, isCarry, byDistance, bodyOnly, blankSet } from "../library.js";
-import { SET_TYPES, SET_TYPE_LABEL, startFresh } from "../program.js";
-import { freshStartAfter } from "../goal.js";
+import { SET_TYPES, SET_TYPE_LABEL } from "../program.js";
 import { isWorking, workingSets, addWorkingSet } from "../workout.js";
 import { editor } from "./editor.js";
 import { starMark } from "./star.js";
@@ -23,6 +22,9 @@ const cardioCards = (s) => (s.cardio ?? []).map((c) => `<section class="card"><d
 /** "W", "D" or "M" for warm-ups, drop sets and myo-reps mini-sets; working sets are numbered. */
 const setLabel = (x) => (x.warmup ? "W" : x.type === "drop" ? "D" : x.type === "myo" ? "M" : null);
 const time = (d) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+/** A logged set of an exercise, such as "5 × 100 kg", "50 steps × 40 kg" or "50 m". */
+const loggedText = (x, ex) => (sprintSet(x) ? `${x.dist} m` : carrySet(x) ? `${x.dist} steps × ${fmtKg(x.kg)} kg` : x.kg ? `${x.reps} × ${fmtLoad(x.kg, x.as ? null : ex)} kg` : `${x.reps} reps`);
 
 /** A set in words: "5 × 100 kg", "8 × +10 kg" for added weight, "12 reps" without weight. */
 function setText(s, ex) {
@@ -70,31 +72,6 @@ export function historyView() {
   return { title: "History", tab: "log", body: `<button class="btn block" style="margin-top:8px" data-action="calendar">Show calendar</button>` + parts.join("") + more };
 }
 
-/** After a workout with exercises that had been left alone for a long time: whether to start those fresh. */
-function freshCard(s) {
-  const list = s.exercises.flatMap(({ ex: id }) => {
-    const ex = exercise(id), entries = state.index.get(id) ?? [];
-    const i = entries.findIndex((e) => e.sessionId === s.id);
-    const on = state.program.fresh?.[id] === s.start;
-    const away = ex && (on || !freshSince(id) || freshSince(id) < new Date(s.start)) ? freshStartAfter(entries, i, ex, bodyweight()) : 0;
-    return away ? [{ id, away, on }] : [];
-  });
-  if (!list.length) return "";
-  const open = list.filter((x) => !x.on);
-  return `
-      <section class="card fresh">
-        <div class="eyebrow">Welcome back</div>
-        <p>With a fresh start, new bests count from today. Your old records stay in your history.</p>
-        ${list.map(({ id, away, on }) => `<div class="tv-row"><div class="grow"><b>${esc(exercise(id).name)}</b><div class="small muted">${Math.round(away / 7)} weeks away</div></div>
-          <button class="chip small ${on ? "on" : ""}" data-action="fresh" data-id="${id}" data-session="${on ? "" : esc(s.id)}">${on ? "Fresh start ✓" : "Start fresh"}</button></div>`).join("")}
-        ${open.length > 1 ? `<button class="btn block" data-action="fresh-all" data-ids="${open.map((x) => x.id).join(" ")}" data-session="${esc(s.id)}">Start all of them fresh</button>` : ""}
-      </section>`;
-}
-actions["fresh-all"] = async ({ ids, session }) => {
-  const { start } = state.sessions.find((s) => s.id === session);
-  for (const id of ids.split(" ")) await startFresh(id, start);
-};
-
 /** The exercises that went better than in any workout of the last three months, except those with a record. */
 function recentBestCard(s, prs) {
   const lines = [...new Set(s.exercises.map((e) => e.ex))].filter((id) => exercise(id) && !prs.some((r) => r.ex === id)).map((id) => {
@@ -107,32 +84,49 @@ function recentBestCard(s, prs) {
   return lines ? `<section class="card recent-best"><h3 class="pr-title">Best in the last 3 months</h3>${lines}</section>` : "";
 }
 
-/** The screen after finishing a workout: its number, its stats and its records. */
+/** Every exercise of a workout with its sets, each on one line. */
+function setsCard(s) {
+  const list = s.exercises.map((e) => {
+    const ex = exercise(e.ex), max = ex && !byDistance(ex) && !bodyOnly(ex);
+    let n = 0;
+    return `<div class="sum-ex"><div class="sum-head"><a href="#exercise-${e.ex}">${esc(ex?.name ?? e.ex)}</a>${max ? "<span>1RM</span>" : ""}</div>${e.note ? `
+      <div class="small muted">${esc(e.note)}</div>` : ""}${e.sets.map((x) => `
+      <div class="sum-set num ${x.warmup ? "warm" : ""}"><span class="idx">${setLabel(x) ?? ++n}</span><span class="grow">${loggedText(x, ex)}</span><span class="rir">${x.as ? esc(onOther(exercise(x.as)?.name ?? "")) : x.rir != null ? `RIR ${x.rir}` : ""}</span>${max ? `<span class="e1rm">${!x.warmup && !x.type ? Math.round(setE1rm(x, ex, bodyweight())) : ""}</span>` : ""}</div>`).join("")}</div>`;
+  }).join("");
+  return list ? `<section class="card">${list}</section>` : "";
+}
+
+/** A workout: its stats, its records, its sets and its cardio. One with only cardio has no stats beside its minutes. */
+function workoutBody(s) {
+  const work = s.exercises.flatMap((e) => working(e.sets));
+  const prs = state.records.get(s.id) ?? [];
+  const value = (r) => `${r.kind === "weight" ? fmtKg(r.value) : Math.round(r.value).toLocaleString()} kg`;
+  const lines = prs.map((r) => `<div class="plan-row"><b class="pr-val">${fitName(exercise(r.ex)?.name ?? r.ex)}</b><span class="num">${RECORD_LABEL[r.kind]} ${value(r)}</span></div>`).join("");
+  return `
+    ${s.exercises.length || !s.cardio?.length ? `<div class="stats">
+      <div class="stat"><b class="num">${s.durationMin ?? "–"}</b><span>minutes</span></div>
+      <div class="stat"><b class="num">${setCount(work)}</b><span>working sets</span></div>
+      <div class="stat"><b class="num">${Math.round(volumeOf(work)).toLocaleString()}</b><span>kg volume</span></div>
+    </div>` : ""}
+    ${prs.length ? `<section class="card"><h3 class="pr-title">${plural(prs.length, "personal record")}</h3>${lines}</section>` : ""}
+    ${recentBestCard(s, prs)}
+    ${setsCard(s)}
+    ${cardioCards(s)}`;
+}
+
+/** The screen after finishing a workout: the workout as in the history, with a well done. */
 export function summaryView(id) {
   const s = state.sessions.find((x) => x.id === id);
   if (!s) return sessionView(id);
-  const work = s.exercises.flatMap((e) => working(e.sets));
-  const prs = state.records.get(id) ?? [];
-  const unit = (r) => `${Math.round(r.value).toLocaleString()} kg`;
-  const lines = prs.map((r) => `<div class="plan-row"><b class="pr-val">${fitName(exercise(r.ex)?.name ?? r.ex)}</b><span class="num">${RECORD_LABEL[r.kind]} ${unit(r)}</span></div>`).join("");
   return {
     title: "Workout done",
     body: `
       <div class="well-done">
         <h2>Well done!</h2>
-        <p>You completed your ${ordinal(state.sessions.findIndex((x) => x.id === id) + 1)} workout.</p>
+        <p>You completed your ${ordinal(state.sessions.indexOf(s) + 1)} workout.</p>
       </div>
-      <div class="stats">
-        <div class="stat"><b class="num">${s.durationMin ?? "–"}</b><span>minutes</span></div>
-        <div class="stat"><b class="num">${setCount(work)}</b><span>working sets</span></div>
-        <div class="stat"><b class="num">${Math.round(volumeOf(work)).toLocaleString()}</b><span>kg volume</span></div>
-      </div>
-      ${prs.length ? `<section class="card"><h3 class="pr-title">${plural(prs.length, "personal record")}</h3>${lines}</section>` : ""}
-      ${recentBestCard(s, prs)}
-      ${freshCard(s)}
-      ${cardioCards(s)}
-      <a class="btn block primary" href="#today">Done</a>
-      <a class="btn block" style="margin-top:8px" href="#session-${encodeURIComponent(id)}">View workout</a>`,
+      ${workoutBody(s)}
+      <a class="btn block primary" href="#today">Done</a>`,
   };
 }
 
@@ -146,28 +140,9 @@ export function sessionView(id) {
   };
 }
 
-/** The screen that finishing the last workout gave, once more. The confetti is only for finishing. */
-actions.overview = ({ id }) => {
-  location.hash = `#done-${encodeURIComponent(id)}`;
-  return "keep";
-};
-
-function viewBody(s) {
-  const date = new Date(s.start);
-  const work = s.exercises.flatMap((e) => working(e.sets));
-  const prs = state.records.get(s.id) ?? [];
-  return `
-    <div class="eyebrow" style="margin-top:8px">${fmtDate(date, { weekday: "long", day: "numeric", month: "long", year: "numeric" })} · ${time(date)}</div>
-    <div class="stats">
-      <div class="stat"><b class="num">${s.durationMin ?? "–"}</b><span>minutes</span></div>
-      <div class="stat"><b class="num">${setCount(work)}</b><span>working sets</span></div>
-      <div class="stat"><b class="num">${Math.round(volumeOf(work)).toLocaleString()}</b><span>kg volume</span></div>
-    </div>
-    ${state.sessions.at(-1) === s ? `<button class="btn block primary" style="margin-bottom:12px" data-action="overview" data-id="${esc(s.id)}">Overview</button>` : ""}
-    ${prs.length ? `<div class="pr-strip">${plural(prs.length, "personal record")}</div>` : ""}
-    ${cardioCards(s)}
-    ${s.exercises.map((e) => viewCard(e, prs)).join("")}`;
-}
+const viewBody = (s) => `
+  <div class="eyebrow" style="margin:8px 0 12px">${fmtDate(new Date(s.start), { weekday: "long", day: "numeric", month: "long", year: "numeric" })} · ${time(new Date(s.start))}</div>
+  ${workoutBody(s)}`;
 
 /** The exercise editor with the start, the duration and every logged set. */
 const editBody = (s) => `
@@ -194,33 +169,6 @@ const editBody = (s) => `
     rows: setRows,
   })}
   <button class="btn block danger" style="margin-top:8px" data-action="delete-session" data-id="${esc(s.id)}">Delete workout</button>`;
-
-function viewCard(e, prs) {
-  const ex = exercise(e.ex);
-  let n = 0;
-  const mine = prs.filter((r) => r.ex === e.ex);
-  const isPr = (kind) => mine.some((r) => r.kind === kind);
-  const best = ex && !byDistance(ex) && !bodyOnly(ex) && working(e.sets).length ? sessionBest(working(e.sets), ex, bodyweight()) : null;
-  const rows = e.sets.map((x) => `
-    <div class="set static ${x.warmup ? "warm" : ""} ${x.type ? "fin" : ""}"><div class="set-main">
-      <span class="idx">${setLabel(x) ?? ++n}</span>
-      <span class="val num">${sprintSet(x) ? `${x.dist} m` : carrySet(x) ? `${x.dist} steps × ${fmtKg(x.kg)} kg` : x.kg ? `${x.reps} × ${fmtLoad(x.kg, x.as ? null : ex)} kg` : `${x.reps} reps`}</span>
-      <span class="rir">${x.as ? esc(onOther(exercise(x.as)?.name ?? "")) : x.rir != null ? `RIR ${x.rir}` : ""}</span>
-      <span class="e1rm num">${ex && !byDistance(ex) && !bodyOnly(ex) && !x.warmup && !x.type ? `1RM ${Math.round(setE1rm(x, ex, bodyweight()))}` : ""}</span>
-    </div></div>`).join("");
-  // The bests of this workout in plain text, and those that are records as pills below them.
-  const stats = [
-    ...(best ? [["e1rm", "Best 1RM", `${Math.round(best.e1rm)} kg`], ["volume", "Highest set volume", `${Math.round(best.volume).toLocaleString()} kg`]] : []),
-    ...mine.filter((r) => r.kind === "weight" || !best).map((r) => [r.kind, RECORD_LABEL[r.kind], r.kind === "weight" ? `${fmtKg(r.value)} kg` : `${Math.round(r.value).toLocaleString()} kg`]),
-  ];
-  const plain = stats.filter(([kind]) => !isPr(kind)).map(([, label, value]) => `<span>${label} <b class="num">${value}</b></span>`).join("");
-  const pills = stats.filter(([kind]) => isPr(kind)).map(([, label, value]) => `<span class="pr-badge num">${label} ${value} PR</span>`).join("");
-  return `<section class="ex-card"><div class="ex-head">
-      <a class="name" style="color:inherit;text-decoration:none" href="#exercise-${e.ex}">${esc(ex?.name ?? e.ex)}</a>
-      ${plain ? `<div class="best small">${plain}</div>` : ""}
-      ${pills ? `<div class="pr-tags">${pills}</div>` : ""}
-      ${e.note ? `<div class="small muted">${esc(e.note)}</div>` : ""}</div>${rows}</section>`;
-}
 
 /** The sets of exercise i, each with its type, reps, weight and RIR. */
 function setRows(e, i) {
