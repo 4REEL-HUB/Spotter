@@ -118,7 +118,9 @@ export function restChanged() {
   }, 300);
 }
 
-const send = (path, data) => navigator.sendBeacon(`${PUSH_SERVER}/${path}`, new Blob([JSON.stringify({ ...data, secret: device.secret })], { type: "text/plain" }));
+/** Send a request that also arrives when the app is closed right after it. The page hides its address from other
+ *  sites, so the request names its site itself (`referrerPolicy`), for the server's check of it. */
+const send = (path, data) => fetch(`${PUSH_SERVER}/${path}`, { method: "POST", keepalive: true, referrerPolicy: "strict-origin", body: JSON.stringify({ ...data, secret: device.secret }) }).catch(() => {});
 
 /** Remove the alerts shown so far from the phone's notification list. */
 const clearAlerts = () => navigator.serviceWorker?.ready.then((r) => r.getNotifications())

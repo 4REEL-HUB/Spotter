@@ -542,8 +542,8 @@ const toBase64 = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "
   check("push server: only push services and near times are accepted", codes, [204, 204, 400, 400]);
   const jobs = () => [...store.keys()].filter((k) => k.startsWith("job:"));
   check("push server: one alert at a time, which can wait for the phone", [jobs(), alarm, store.get(`job:${apple}`)?.ttl], [[`job:${apple}`], now + 60000, 43200]);
-  const from = (origin) => pushServer.fetch({ method: "POST", url: "https://push.test/claim", headers: { get: (h) => (h === "Origin" ? origin : null) }, text: async () => JSON.stringify({ secret }) }, { ...env, ORIGIN: "https://me.test" });
-  check("push server: only its own site may use it", [(await from("https://me.test")).status, (await from("https://other.test")).status, (await from(null)).status], [200, 403, 403]);
+  const from = (origin, path = "claim") => pushServer.fetch({ method: "POST", url: `https://push.test/${path}`, headers: { get: (h) => (h === "Origin" ? origin : null) }, text: async () => JSON.stringify({ secret }) }, { ...env, ORIGIN: "https://me.test" });
+  check("push server: only its own site may use it", [(await from("https://me.test")).status, (await from("https://other.test")).status, (await from(null)).status, (await from("null")).status, (await from("null", "cancel")).status], [200, 403, 403, 403, 204]);
   await call("POST", "/cancel", { secret });
   check("push server: a cancelled alert is dropped", [jobs(), alarm], [[], null]);
   await storage.put(`job:${apple}`, { endpoint: apple, at: Date.now() - 1, body: "AQID" });

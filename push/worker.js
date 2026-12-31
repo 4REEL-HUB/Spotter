@@ -16,7 +16,7 @@
 //
 // Schedule and cancel hold the `secret` too.
 //
-// POST bodies are JSON sent as text/plain, the way navigator.sendBeacon sends them.
+// POST bodies are JSON sent as text/plain, so that a browser needs no preflight request.
 
 const CONTACT = "https://4reel-hub.github.io/Spotter/";
 /** Hosts of the browsers' push services; other endpoints are refused, so the server cannot be
@@ -28,8 +28,11 @@ const MAX_BODY = 5000, MAX_REQUEST = 8000;
 
 export default {
   async fetch(request, env) {
-    if (env.ORIGIN && request.headers.get("Origin") !== env.ORIGIN) return status(403);
-    if (Number(request.headers.get("Content-Length")) > MAX_REQUEST) return status(413);
+    // A browser may hide the site of a request ("null"). Only a claim must show it: the rest needs the secret.
+    const origin = request.headers.get("Origin");
+    const hidden = origin === "null" && new URL(request.url).pathname !== "/claim";
+    if (env.ORIGIN && origin !== env.ORIGIN && !hidden) return cors(status(403));
+    if (Number(request.headers.get("Content-Length")) > MAX_REQUEST) return cors(status(413));
     if (request.method === "OPTIONS") return cors(new Response(null, { status: 204 }));
     const scheduler = env.SCHEDULER.get(env.SCHEDULER.idFromName("main"));
     return cors(await scheduler.fetch(request));
