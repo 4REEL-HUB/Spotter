@@ -444,7 +444,7 @@ export async function finishWorkout() {
       sets: x.sets.filter((s) => s.done).map(({ kg, reps, dist, rir, warmup, type, as }) => ({
         kg: kg ?? 0, reps, ...(dist ? { dist } : {}), ...(rir != null && !warmup ? { rir } : {}), ...(warmup ? { warmup, ...(as ? { as } : {}) } : {}), ...(type ? { type } : {}) })) }))
     .filter((x) => x.sets.length);
-  const cardio = cleanCardio((a.cardio ?? []).map((c) => ({ kind: c.kind, min: minutesOf(c), bpm: c.bpm })));
+  const cardio = cleanCardio((a.cardio ?? []).map((c) => ({ kind: c.kind, min: minutesOf(c), bpm: c.bpm, floors: c.floors })));
   const session = { id: a.id, start: a.start, name: a.name, template: a.template,
     durationMin: Math.round((Date.now() - new Date(a.start)) / 60000), source: "app", ...(cardio.length ? { cardio } : {}), exercises };
   const logged = exercises.length || cardio.length;

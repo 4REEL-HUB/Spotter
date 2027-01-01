@@ -488,6 +488,7 @@ check("settings: an unknown sound falls back to the bell", cleanSettings({ sound
   check("avoid: no built-in day picks one with a low priority", planned.filter((id) => LOW_PRIORITY.has(id)), []);
   check("avoid: the default list holds only known exercises", DEFAULT_AVOID.filter((id) => !state.library.exercises.has(id)), []);
   check("cardio: a possible peak heart rate is kept", cleanCardio([{ kind: "boxing", min: 45, bpm: "172" }, { kind: "padel", min: 9, bpm: 900 }]), [{ kind: "boxing", min: 45, bpm: 172 }, { kind: "padel", min: 9 }]);
+  check("cardio: only the stairclimber has floors", cleanCardio([{ kind: "stairclimber", min: 20, floors: "45" }, { kind: "stairclimber", min: 20, floors: 0 }, { kind: "padel", min: 60, floors: 9 }]), [{ kind: "stairclimber", min: 20, floors: 45 }, { kind: "stairclimber", min: 20 }, { kind: "padel", min: 60 }]);
   check("cardio: known kinds with a minute or more", cleanCardio([{ kind: "boxing", min: 45.4 }, { kind: "chess", min: 10 }, { kind: "padel", min: 0 }]), [{ kind: "boxing", min: 45 }]);
   check("cardio: stands among the exercises", mixedList({ exercises: [1, 2], cardio: [{ at: 1 }, { at: 2 }] }), [{ e: 0 }, { c: 0 }, { e: 1 }, { c: 1 }]);
   {

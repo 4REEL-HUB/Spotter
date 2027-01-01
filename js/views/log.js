@@ -11,16 +11,18 @@ import { SET_TYPES, SET_TYPE_LABEL } from "../program.js";
 import { isWorking, workingSets, addWorkingSet } from "../workout.js";
 import { editor } from "./editor.js";
 import { starMark } from "./star.js";
-import { CARDIO, cleanBpm, sessionCardio } from "../cardio.js";
+import { CARDIO, cleanBpm, cleanFloors, hasFloors, sessionCardio } from "../cardio.js";
 import "./calendar.js";
 
 const PAGE = 30;
 /** The cardio of a session, one line each. */
 const peakBpm = (c) => (c.bpm ? `<span class="peak" aria-label="Peak heart rate">${icon.heart}${c.bpm}</span>` : "");
-const cardioLines = (s) => (s.cardio ?? []).map((c) => `<div class="hist-line"><span>${CARDIO[c.kind]}</span><span class="num muted">${c.min} min${c.bpm ? ` · ${peakBpm(c)}` : ""}</span></div>`).join("");
+/** "20 min", or "20 min · 45 floors". */
+const cardioAmount = (c) => `${c.min} min${c.floors ? ` · ${plural(c.floors, "floor")}` : ""}`;
+const cardioLines = (s) => (s.cardio ?? []).map((c) => `<div class="hist-line"><span>${CARDIO[c.kind]}</span><span class="num muted">${cardioAmount(c)}${c.bpm ? ` · ${peakBpm(c)}` : ""}</span></div>`).join("");
 /** The cardio of a workout on its own page: a card per activity, titled by its name, with its minutes and peak heart rate. */
 const cardioCards = (s) => (s.cardio ?? []).map((c) => `<section class="card"><div class="eyebrow">${CARDIO[c.kind]}</div>
-      <div class="plan-row cardio-time"><b class="num">${c.min} min</b><span class="num muted">${peakBpm(c)}</span></div></section>`).join("");
+      <div class="plan-row cardio-time"><b class="num">${cardioAmount(c)}</b><span class="num muted">${peakBpm(c)}</span></div></section>`).join("");
 /** "W", "D" or "M" for warm-ups, drop sets and myo-reps mini-sets; working sets are numbered. */
 const setLabel = (x) => (x.warmup ? "W" : x.type === "drop" ? "D" : x.type === "myo" ? "M" : null);
 const time = (d) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -198,7 +200,8 @@ const editBody = (s) => `
         <div><div class="field-label">Start</div><input class="search" type="datetime-local" value="${s.start.slice(0, 16)}" data-change="s-field" data-f="start"></div>
         <div><div class="field-label">Minutes</div><input class="search num" inputmode="numeric" value="${s.durationMin ?? ""}" data-change="s-field" data-f="durationMin"></div>
         ${(s.cardio ?? []).map((c, i) => `<div><div class="field-label">${CARDIO[c.kind]}, minutes</div><input class="search num" inputmode="numeric" value="${c.min}" data-change="s-cardio" data-i="${i}"></div>
-          <div><div class="field-label">Peak bpm</div><input class="search num" inputmode="numeric" maxlength="3" placeholder="–" value="${c.bpm ?? ""}" data-change="s-bpm" data-i="${i}"></div>`).join("")}
+          <div><div class="field-label">Peak bpm</div><input class="search num" inputmode="numeric" maxlength="3" placeholder="–" value="${c.bpm ?? ""}" data-change="s-bpm" data-i="${i}"></div>${hasFloors(c.kind) ? `
+          <div><div class="field-label">Floors</div><input class="search num" inputmode="numeric" maxlength="3" placeholder="–" value="${c.floors ?? ""}" data-change="s-floors" data-i="${i}"></div>` : ""}`).join("")}
       </div>`,
     rows: setRows,
   })}
@@ -249,6 +252,11 @@ actions["s-cardio"] = ({ i }, el) => edit((s) => {
   s.cardio[+i].min = Math.min(1440, Number.parseInt(el.value, 10) || 0);
   s.cardio = s.cardio.filter((c) => c.min >= 1);
   if (!s.cardio.length) delete s.cardio;
+});
+actions["s-floors"] = ({ i }, el) => edit((s) => {
+  const floors = cleanFloors(el.value);
+  if (floors) s.cardio[+i].floors = floors;
+  else delete s.cardio[+i].floors;
 });
 actions["s-bpm"] = ({ i }, el) => edit((s) => {
   const bpm = cleanBpm(el.value);

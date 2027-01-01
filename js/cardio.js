@@ -1,9 +1,12 @@
-// Cardio in a workout: boxing, padel or anything else, logged in minutes. A workout in progress holds
+// Cardio in a workout: boxing, padel, the stairclimber or anything else, logged in minutes. A workout in progress holds
 // {id, kind, start, end, at} in `cardio`: the clock runs from start (ms since 1970) until end, and `at` is
 // the number of exercises before it in the list. A logged session holds {kind, min}. Both can have `bpm`, the
-// peak heart rate, when it was entered.
+// peak heart rate, when it was entered, and cardio with floors (see hasFloors) the `floors` that were climbed.
 
-export const CARDIO = { boxing: "Boxing", padel: "Padel", cardio: "Cardio" };
+export const CARDIO = { boxing: "Boxing", padel: "Padel", stairclimber: "Stairclimber", cardio: "Cardio" };
+
+/** Whether a kind of cardio counts floors. */
+export const hasFloors = (kind) => kind === "stairclimber";
 
 /** The minutes of a cardio entry of a workout in progress. */
 export const minutesOf = (c, now = Date.now()) => Math.round(((c.end ?? now) - c.start) / 60000);
@@ -35,7 +38,14 @@ export const cleanBpm = (v) => {
   return bpm >= 40 && bpm <= 240 ? bpm : null;
 };
 
+/** A number of climbed floors, or null when it is not a possible one. */
+export const cleanFloors = (v) => {
+  const floors = Math.round(Number(v));
+  return floors >= 1 && floors <= 999 ? floors : null;
+};
+
 /** Cardio from outside the app, or of a workout that ends: known kinds with at least a minute, a day at most. */
 export const cleanCardio = (list) => (Array.isArray(list) ? list : [])
-  .map((c) => ({ kind: c?.kind, min: Math.min(1440, Math.round(Number(c?.min) || 0)), ...(cleanBpm(c?.bpm) ? { bpm: cleanBpm(c.bpm) } : {}) }))
+  .map((c) => ({ kind: c?.kind, min: Math.min(1440, Math.round(Number(c?.min) || 0)), ...(cleanBpm(c?.bpm) ? { bpm: cleanBpm(c.bpm) } : {}),
+    ...(hasFloors(c?.kind) && cleanFloors(c.floors) ? { floors: cleanFloors(c.floors) } : {}) }))
   .filter((c) => Object.hasOwn(CARDIO, c.kind) && c.min >= 1);

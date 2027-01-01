@@ -86,6 +86,7 @@ export const modeBadge = (mode) => (MODE_LABEL[mode] ? `<span class="badge mode-
 
 const svg = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 export const icon = {
+  stairs: svg("M4 20h4v-5h4v-5h4V5h4"),
   trophy: svg("M7 4h10v6a5 5 0 0 1-10 0V4zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3M12 15v4M8 20h8"),
   today: svg("M6 7v10M3 9v6M18 7v10M21 9v6M6 12h12"),
   log: svg("M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"),

@@ -2,7 +2,7 @@
 
 import { state, saveActive } from "../state.js";
 import { startWorkout } from "../workout.js";
-import { CARDIO, cleanBpm } from "../cardio.js";
+import { CARDIO, cleanBpm, cleanFloors, hasFloors } from "../cardio.js";
 import { actions, fmtClock, icon } from "../ui.js";
 
 /** A button per kind of cardio, which starts its clock. */
@@ -11,12 +11,13 @@ export const cardioButtons = () => `<div class="cardio-buttons" data-key="cardio
 
 /** Whether a clock stands at zero, waiting for its start. */
 const waiting = (c) => c.end === c.start;
-const pauseLabel = (c) => (!c.end ? "Pause" : waiting(c) ? "Start" : "Continue");
+const pauseLabel = (c) => (!c.end ? "Stop" : waiting(c) ? "Start" : "Continue");
 const clock = (c) => fmtClock(((c.end ?? Date.now()) - c.start) / 1000);
 
 /** The card of cardio i of the workout in progress, among those of the exercises. */
 export function cardioCard(i) {
   const c = state.active.cardio[i];
+  const bpm = `<label class="bpm">${icon.heart}<input class="num" inputmode="numeric" enterkeyhint="done" autocomplete="off" maxlength="3" placeholder="Peak bpm" aria-label="Peak heart rate in beats per minute" value="${c.bpm ?? ""}" data-change="cardio-bpm" data-i="${i}"></label>`;
   return `
   <section class="ex-card cardio" data-key="cardio-${c.id ?? i}">
     <div class="ex-head">
@@ -29,15 +30,17 @@ export function cardioCard(i) {
     </div>
     <div class="row cardio-row">
       <input class="cardio-clock num" inputmode="decimal" enterkeyhint="done" autocomplete="off" aria-label="Time" value="${clock(c)}" data-cardio="${i}" data-change="cardio-time">
-      <button class="btn small" data-action="cardio-reset" data-i="${i}">Reset</button>
       <button class="btn small ${c.end && !waiting(c) ? "" : "primary"}" data-action="cardio-pause" data-i="${i}">${pauseLabel(c)}</button>
     </div>
     <div class="row cardio-row">
       <button class="btn small" data-action="cardio-add" data-i="${i}" data-d="-15" aria-label="15 seconds less">−15 s</button>
       <button class="btn small" data-action="cardio-add" data-i="${i}" data-d="15" aria-label="15 seconds more">+15 s</button>
-      <span class="grow"></span>
-      <label class="bpm">${icon.heart}<input class="num" inputmode="numeric" enterkeyhint="done" autocomplete="off" maxlength="3" placeholder="Peak bpm" aria-label="Peak heart rate in beats per minute" value="${c.bpm ?? ""}" data-change="cardio-bpm" data-i="${i}"></label>
+      ${hasFloors(c.kind) ? "" : `<span class="grow"></span>${bpm}`}
     </div>
+    ${hasFloors(c.kind) ? `<div class="row cardio-row halves">
+      <label class="bpm floors">${icon.stairs}<input class="num" inputmode="numeric" enterkeyhint="done" autocomplete="off" maxlength="3" placeholder="Floors" aria-label="Floors climbed" value="${c.floors ?? ""}" data-change="cardio-floors" data-i="${i}"></label>
+      ${bpm}
+    </div>` : ""}
   </section>`;
 }
 
@@ -107,10 +110,12 @@ actions["cardio-bpm"] = ({ i }, el) => {
   el.value = bpm ?? "";
   return saveActive();
 };
-/** Set a clock back to zero; it goes on running, or stays stopped. */
-actions["cardio-reset"] = ({ i }) => {
-  const c = state.active.cardio[+i], now = Date.now();
-  Object.assign(c, { start: now, end: c.end ? now : null });
+/** The climbed floors, which are optional like the heart rate. */
+actions["cardio-floors"] = ({ i }, el) => {
+  const c = state.active.cardio[+i], floors = cleanFloors(el.value);
+  if (floors) c.floors = floors;
+  else delete c.floors;
+  el.value = floors ?? "";
   return saveActive();
 };
 actions["cardio-remove"] = ({ i }) => {

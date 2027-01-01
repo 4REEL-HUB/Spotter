@@ -450,12 +450,14 @@ body:has(.sheet-bg, .dropdown-bg) { overflow: hidden; }
 .deck-reset svg { width: 20px; height: 20px; }
 .deck-card::after { content: ""; position: absolute; inset: 0; border: 3px solid var(--up); border-radius: inherit; opacity: var(--add, 0); pointer-events: none; }
 .deck-card.tossed { position: fixed; z-index: 30; margin: 0; pointer-events: none; }
-.cardio-buttons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.cardio-buttons { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
 .cardio-buttons .btn { padding: 0 8px; }
 .cardio-clock { flex: 1; min-width: 0; padding: 0 6px; margin-left: -6px; border: 0; border-radius: 10px; background: none; font-size: 32px; font-weight: 700; letter-spacing: -0.02em; }
 .cardio-clock:focus { outline: 2px solid var(--accent); }
 .cardio-row { gap: 8px; padding: 4px 16px 16px; }
 .cardio-row + .cardio-row { padding-top: 0; }
+.cardio-row.halves .bpm { flex: 1; min-width: 0; }
+.cardio-row.halves input { flex: 1; width: 0; }
 /* The peak heart rate is optional, so it stays gray until it is touched or filled in. */
 .bpm { display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px; border-radius: 10px; color: var(--muted); background: var(--surface-2); }
 .bpm svg { width: 18px; height: 18px; flex: none; opacity: 0.6; }
@@ -464,6 +466,7 @@ body:has(.sheet-bg, .dropdown-bg) { overflow: hidden; }
 .bpm input::placeholder { color: var(--muted); font-weight: 400; font-size: 14px; opacity: 0.8; }
 .bpm:focus-within { outline: 2px solid var(--accent); }
 .bpm:focus-within svg, .bpm:has(input:not(:placeholder-shown)) svg { opacity: 1; color: var(--danger); fill: currentColor; }
+.bpm.floors:focus-within svg, .bpm.floors:has(input:not(:placeholder-shown)) svg { color: var(--accent-text); fill: none; }
 .peak svg { width: 13px; height: 13px; margin-right: 3px; vertical-align: -2px; color: var(--danger); fill: currentColor; }
 
 .next-list { display: grid; gap: 8px; margin-top: 12px; }
