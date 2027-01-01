@@ -319,6 +319,19 @@ export function muscleStats(sessions, library, today) {
   return stats;
 }
 
+/** Days since a muscle was trained up to which it is recovering. */
+export const RECOVERING_DAYS = 1;
+/** The muscles that sprints go by. */
+const SPRINT_MUSCLES = ["hamstrings", "glutes"];
+
+/** Whether sprints fit today: the hamstrings and glutes are rested while most of the other `muscles` are recovering.
+ *  `stats` are from muscleStats. */
+export function sprintsFit(stats, muscles) {
+  const recovering = (m) => (stats.get(m)?.daysSince ?? Infinity) <= RECOVERING_DAYS;
+  const others = muscles.filter((m) => !SPRINT_MUSCLES.includes(m));
+  return !SPRINT_MUSCLES.some(recovering) && others.filter(recovering).length > others.length / 2;
+}
+
 /** Share of the gap to a new weigh-in that the trend closes per day, as in Walker's Hacker's
  *  Diet: the trend moves 10% of the way toward each day's weight. */
 const TREND_PER_DAY = 0.1;

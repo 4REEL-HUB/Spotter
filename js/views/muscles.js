@@ -2,7 +2,7 @@
 // was trained and its weekly working sets.
 
 import { state } from "../state.js";
-import { muscleStats, muscleShares, setCount, working, weekStart } from "../history.js";
+import { RECOVERING_DAYS, muscleStats, muscleShares, setCount, working, weekStart } from "../history.js";
 import { MUSCLES, MINOR_MUSCLES } from "../library.js";
 import { esc, fmtDate, fmtKg, since } from "../ui.js";
 import { heatmap } from "../charts.js";
@@ -49,7 +49,7 @@ export function weekCard(now, last7 = false) {
 const lastText = (date, now) => `last ${daysBetween(date, now) === 0 ? "today" : `${since(date)} ago`}`;
 
 /** How a muscle, or cardio, stands by the days since it was trained, as [class, words]. */
-const statusOf = (days) => (days == null ? ["", "Not trained"] : days <= 1 ? ["fresh", "Recovering"] : days <= 6 ? ["ready", "Ready"] : ["due", "Due"]);
+const statusOf = (days) => (days == null ? ["", "Not trained"] : days <= RECOVERING_DAYS ? ["fresh", "Recovering"] : days <= 6 ? ["ready", "Ready"] : ["due", "Due"]);
 const statusHtml = ([cls, words]) => `<span class="status ${cls}">${words}</span>`;
 
 /** The tile of cardio, among those of the muscles, in minutes. Its bar is full where the week is at its

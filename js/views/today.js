@@ -7,13 +7,13 @@ import { state, exercise, saveProgram } from "../state.js";
 import { template, splits, activeSplit, rotation, dayPlan, ownTemplate, createTemplate, addTemplateSlot, addTemplateCardio, replaceTemplateSlot,
   forkDay, resetDay, slotLabel, FINISHERS, FINISHER_LABEL } from "../program.js";
 import { suggestedTemplateId, adviceFor, planFor, slotSets, startWorkout } from "../workout.js";
-import { sessionsWithin } from "../history.js";
-import { isDue, nextWorkouts, sprintsDue } from "../next.js";
+import { sessionsWithin, muscleStats, sprintsFit } from "../history.js";
+import { isDue, nextWorkouts } from "../next.js";
 import { RETURN_AFTER_DAYS, daysBetween } from "../progression.js";
 import { CARDIO, cardioWithin, mixedList } from "../cardio.js";
 import { cardioButtons } from "./cardio.js";
 import { actions, ask, choose, esc, fmtLoad, plural, since, modeBadge, icon, linkButton } from "../ui.js";
-import { bodyOnly, isSprint } from "../library.js";
+import { bodyOnly, isSprint, MUSCLES } from "../library.js";
 import { toggleLink } from "../reorder.js";
 import { editor } from "./editor.js";
 import { starMark } from "./star.js";
@@ -28,14 +28,14 @@ function contents(t, sets = "sets") {
 /** The exercises of a workout, each given as a part of the page, with its cardio in between. */
 const inOrder = (t, exercises, cardio) => mixedList({ exercises, cardio: t.cardio }).map(({ e, c }) => (e == null ? cardio(CARDIO[t.cardio[c].kind]) : exercises[e]));
 
-/** A reminder that sprints are an option, or "". */
+/** Sprints as an option while most of the body is recovering but not the muscles they need, or "". */
 function sprintsCard() {
-  if (!sprintsDue()) return "";
-  const last = state.index.get("sprint")?.at(-1)?.date;
+  const own = ownTemplate("sprints");
+  if (!own?.slots.length || !sprintsFit(muscleStats(state.sessions, state.library, new Date()), MUSCLES)) return "";
   return `
     <section class="card">
-      <h2>${esc(ownTemplate("sprints").name)}</h2>
-      <div class="small muted" style="margin-bottom:12px">${last ? `Last time ${since(last)} ago · legs` : "Legs"} rested</div>
+      <h2>${esc(own.name)}</h2>
+      <div class="small muted" style="margin-bottom:12px">Hamstrings and glutes rested</div>
       <button class="btn block" data-action="start" data-id="sprints">Start sprints</button>
     </section>`;
 }
@@ -127,7 +127,7 @@ export function today() {
       <div class="small muted">Add exercises as you go</div>
       <button class="btn primary block" style="margin-top:12px" data-action="start-empty">Start empty workout</button>
     </section>
-    ${chosen === "sprints" || back ? "" : sprintsCard()}
+    ${chosen === "sprints" ? "" : sprintsCard()}
     <section class="card">
       <h2>Cardio</h2>
       <div class="small muted" style="margin-bottom:12px">Starts the clock</div>
